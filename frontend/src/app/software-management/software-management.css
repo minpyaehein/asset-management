@@ -304,3 +304,41 @@
     gap: 12px;
   }
 }
+/* Add these rules to the stylesheet already used by software-management.tsx. */
+.software-form-grid label {
+  display: flex;
+  flex-direction: column;
+}
+
+.software-form-grid input.input-invalid,
+.software-form-grid select.input-invalid {
+  border-color: #dc2626;
+  outline-color: #dc2626;
+  background-color: #fff7f7;
+}
+
+.software-form-grid input.input-invalid:focus,
+.software-form-grid select.input-invalid:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 15%);
+}
+
+.field-error {
+  display: block;
+  margin-top: 6px;
+  color: #dc2626;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+@media (prefers-color-scheme: dark) {
+  .software-form-grid input.input-invalid,
+  .software-form-grid select.input-invalid {
+    background-color: rgb(127 29 29 / 18%);
+  }
+
+  .field-error {
+    color: #fca5a5;
+  }
+}

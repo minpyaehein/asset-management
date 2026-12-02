@@ -36,16 +36,32 @@ type RoleResponse = {
   isActive: boolean;
   permissions: Permission[];
 };
+type AssetResponse = {
+  id: number;
+  assetTag: string;
+  name?: string | null;
+  assetName?: string | null;
+  product?: string | null;
+  model?: string | null;
+  isActive: boolean;
+};
 type Field = {
   key: string;
   label: string;
-  type?: "text" | "date" | "number" | "select";
+  type?:
+    | "text"
+    | "date"
+    | "number"
+    | "select"
+    | "asset-select"
+    | "license-select";
   optional?: boolean;
   options?: string[];
 };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
+
 const config: Record<
   Tab,
   { title: string; intro: string; endpoint: string; fields: Field[] }
@@ -68,8 +84,8 @@ const config: Record<
     intro: "Register software against an asset and a valid license.",
     endpoint: "installations",
     fields: [
-      { key: "assetTag", label: "Asset Tag" },
-      { key: "license", label: "License" },
+      { key: "assetTag", label: "Asset Tag", type: "asset-select" },
+      { key: "license", label: "License", type: "license-select" },
       { key: "installedDate", label: "Installed Date", type: "date" },
       { key: "installedBy", label: "Installed By", optional: true },
       { key: "notes", label: "Notes", optional: true },
@@ -80,7 +96,7 @@ const config: Record<
     intro: "Track asset warranty and agreement expiry status.",
     endpoint: "warranties",
     fields: [
-      { key: "assetTag", label: "Asset Tag" },
+      { key: "assetTag", label: "Asset Tag", type: "asset-select" },
       { key: "product", label: "Product / Agreement" },
       { key: "vendor", label: "Vendor" },
       { key: "reference", label: "Reference" },
@@ -95,6 +111,7 @@ const config: Record<
     ],
   },
 };
+
 function sessionUserId() {
   const value = Number(
     sessionStorage.getItem("assetManagementUserId") ??
@@ -102,6 +119,16 @@ function sessionUserId() {
       "0",
   );
   return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function readRows(body: unknown): Row[] {
+  if (Array.isArray(body)) return body as Row[];
+  if (body && typeof body === "object") {
+    const value = body as { data?: unknown; items?: unknown };
+    if (Array.isArray(value.data)) return value.data as Row[];
+    if (Array.isArray(value.items)) return value.items as Row[];
+  }
+  return [];
 }
 
 export default function SoftwareManagement() {
@@ -113,7 +140,12 @@ export default function SoftwareManagement() {
     installations: [],
     warranty: [],
   });
+  const [assets, setAssets] = useState<AssetResponse[]>([]);
+  const [assetsLoading, setAssetsLoading] = useState(false);
+  const [licenseProducts, setLicenseProducts] = useState<Row[]>([]);
+  const [licensesLoading, setLicensesLoading] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<number | null>(null);
   const [viewingRow, setViewingRow] = useState<Row | null>(null);
   const [search, setSearch] = useState("");
@@ -125,12 +157,14 @@ export default function SoftwareManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
   const current = config[tab];
-  const canView = permission?.canView === true,
-    canAdd = permission?.canAdd === true,
-    canEdit = permission?.canEdit === true,
-    canDeactivate = permission?.canDeactivate === true,
-    canExport = permission?.canExport === true;
+  const canView = permission?.canView === true;
+  const canAdd = permission?.canAdd === true;
+  const canEdit = permission?.canEdit === true;
+  const canDeactivate = permission?.canDeactivate === true;
+  const canExport = permission?.canExport === true;
+
   const headers = useCallback(
     (json = false): Record<string, string> => ({
       Accept: "application/json",
@@ -187,6 +221,81 @@ export default function SoftwareManagement() {
     }
   }, []);
 
+  const loadAssets = useCallback(async () => {
+    if (!userId || !canView) return;
+    setAssetsLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/assets`, {
+        headers: headers(),
+        cache: "no-store",
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok)
+        throw new Error(
+          Array.isArray(body?.message)
+            ? body.message.join(", ")
+            : body?.message || "Unable to load assets.",
+        );
+      const loaded: AssetResponse[] = Array.isArray(body)
+        ? body
+        : Array.isArray(body?.data)
+          ? body.data
+          : Array.isArray(body?.items)
+            ? body.items
+            : [];
+      setAssets(
+        loaded
+          .filter((asset) => asset.isActive !== false && asset.assetTag?.trim())
+          .sort((a, b) =>
+            a.assetTag.localeCompare(b.assetTag, undefined, {
+              numeric: true,
+              sensitivity: "base",
+            }),
+          ),
+      );
+    } catch (value) {
+      setAssets([]);
+      setError(
+        value instanceof Error ? value.message : "Unable to load assets.",
+      );
+    } finally {
+      setAssetsLoading(false);
+    }
+  }, [canView, headers, userId]);
+
+  const loadLicenseProducts = useCallback(async () => {
+    if (!userId || !canView) return;
+    setLicensesLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/software-management/licenses`, {
+        headers: headers(),
+        cache: "no-store",
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok)
+        throw new Error(
+          Array.isArray(body?.message)
+            ? body.message.join(", ")
+            : body?.message || "Unable to load software license products.",
+        );
+      setLicenseProducts(
+        readRows(body).filter(
+          (license) =>
+            license.isActive !== false && String(license.product ?? "").trim(),
+        ),
+      );
+    } catch (value) {
+      setLicenseProducts([]);
+      setError(
+        value instanceof Error
+          ? value.message
+          : "Unable to load software license products.",
+      );
+    } finally {
+      setLicensesLoading(false);
+    }
+  }, [canView, headers, userId]);
+
   const loadRows = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -202,8 +311,7 @@ export default function SoftwareManagement() {
       const body = await response.json().catch(() => null);
       if (!response.ok)
         throw new Error(body?.message ?? `Unable to load ${current.title}.`);
-      const loaded = Array.isArray(body) ? (body as Row[]) : [];
-      setRows((all) => ({ ...all, [tab]: loaded }));
+      setRows((all) => ({ ...all, [tab]: readRows(body) }));
     } catch (value) {
       setError(
         value instanceof Error
@@ -223,6 +331,39 @@ export default function SoftwareManagement() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void loadRows();
   }, [accessLoading, canView, loadRows]);
+  useEffect(() => {
+    if (
+      !accessLoading &&
+      canView &&
+      (tab === "installations" || tab === "warranty")
+    )
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void loadAssets();
+  }, [accessLoading, canView, loadAssets, tab]);
+  useEffect(() => {
+    if (!accessLoading && canView && tab === "installations")
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void loadLicenseProducts();
+  }, [accessLoading, canView, loadLicenseProducts, tab]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCurrentPage(1);
+  }, [search, filter, tab]);
+
+  const availableLicenseProducts = useMemo(() => {
+    const products = new Map<string, Row>();
+    licenseProducts.forEach((license) => {
+      const product = String(license.product ?? "").trim();
+      if (product && !products.has(product)) products.set(product, license);
+    });
+    return [...products.values()].sort((a, b) =>
+      String(a.product).localeCompare(String(b.product), undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
+    );
+  }, [licenseProducts]);
+
   const visibleRows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return rows[tab].filter((row) => {
@@ -233,8 +374,7 @@ export default function SoftwareManagement() {
       );
     });
   }, [filter, rows, search, tab]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setCurrentPage(1), [search, filter, tab]);
+
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = (safePage - 1) * PAGE_SIZE;
@@ -247,8 +387,18 @@ export default function SoftwareManagement() {
     ),
   ].slice(0, 30);
 
+  function updateField(key: string, value: string) {
+    setForm((old) => ({ ...old, [key]: value }));
+    setFieldErrors((old) => {
+      if (!old[key]) return old;
+      const next = { ...old };
+      delete next[key];
+      return next;
+    });
+  }
   function resetForm() {
     setForm({});
+    setFieldErrors({});
     setEditingId(null);
   }
   function changeTab(next: Tab) {
@@ -265,6 +415,7 @@ export default function SoftwareManagement() {
       next[key] = row[key] == null ? "" : String(row[key]);
     });
     setForm(next);
+    setFieldErrors({});
     setEditingId(row.id);
     setViewingRow(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -275,9 +426,48 @@ export default function SoftwareManagement() {
     const creating = editingId === null;
     if (creating && !canAdd) return setError("Add permission is required.");
     if (!creating && !canEdit) return setError("Edit permission is required.");
-    setSaving(true);
     setError("");
     setSuccess("");
+    setFieldErrors({});
+    const validationErrors: Record<string, string> = {};
+    current.fields.forEach((field) => {
+      if (!field.optional && !(form[field.key]?.trim() ?? ""))
+        validationErrors[field.key] = `${field.label} is required.`;
+    });
+
+    if (tab === "installations") {
+      const product = form.license?.trim() ?? "";
+      const installedDate = form.installedDate?.trim() ?? "";
+      const license = licenseProducts.find(
+        (item) => String(item.product ?? "").trim() === product,
+      );
+      if (product && !license)
+        validationErrors.license =
+          "Select a valid active software license product.";
+      if (license) {
+        const seats = Number(license.seats ?? 0);
+        const used = rows.installations.filter(
+          (item) =>
+            item.isActive !== false &&
+            item.id !== editingId &&
+            String(item.license ?? "").trim() === product,
+        ).length;
+        if (!Number.isFinite(seats) || seats <= 0)
+          validationErrors.license = `${product} has no available purchased seats.`;
+        else if (used >= seats)
+          validationErrors.license = `${product} has reached its seat limit (${used}/${seats}).`;
+        const expiry = String(license.expiry ?? "").trim();
+        if (expiry && installedDate && installedDate > expiry)
+          validationErrors.installedDate = `Installed Date must be on or before ${expiry}.`;
+      }
+    }
+
+    if (Object.keys(validationErrors).length) {
+      setFieldErrors(validationErrors);
+      setError("Please correct the highlighted fields.");
+      return;
+    }
+    setSaving(true);
     try {
       const payload: Record<string, string | number | null> = {};
       current.fields.forEach((field) => {
@@ -300,12 +490,12 @@ export default function SoftwareManagement() {
         },
       );
       const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        const problem = Array.isArray(body?.message)
-          ? body.message.join(", ")
-          : body?.message;
-        throw new Error(problem || "Unable to save record.");
-      }
+      if (!response.ok)
+        throw new Error(
+          Array.isArray(body?.message)
+            ? body.message.join(", ")
+            : body?.message || "Unable to save record.",
+        );
       setSuccess(
         creating
           ? "Record created successfully."
@@ -332,6 +522,8 @@ export default function SoftwareManagement() {
     )
       return;
     setUpdatingId(row.id);
+    setError("");
+    setSuccess("");
     try {
       const response = await fetch(
         `${API_URL}/software-management/${current.endpoint}/${row.id}/status`,
@@ -360,6 +552,7 @@ export default function SoftwareManagement() {
       setUpdatingId(null);
     }
   }
+
   function exportCsv() {
     const data = [
       current.fields.map((field) => field.label),
@@ -420,7 +613,7 @@ export default function SoftwareManagement() {
             </p>
           </div>
           {canExport && (
-            <button className="btn" onClick={exportCsv}>
+            <button className="btn" type="button" onClick={exportCsv}>
               Export Current Tab
             </button>
           )}
@@ -451,6 +644,7 @@ export default function SoftwareManagement() {
             </strong>
           </article>
         </div>
+
         {viewingRow && (
           <div
             className="software-detail-backdrop"
@@ -475,7 +669,9 @@ export default function SoftwareManagement() {
                     {viewingRow.isActive ? "Active record" : "Inactive record"}
                   </p>
                 </div>
-                <button onClick={() => setViewingRow(null)}>×</button>
+                <button type="button" onClick={() => setViewingRow(null)}>
+                  ×
+                </button>
               </header>
               <div className="software-detail-grid">
                 {current.fields.map((field) => (
@@ -496,12 +692,17 @@ export default function SoftwareManagement() {
                 ))}
               </div>
               <footer>
-                <button className="btn" onClick={() => setViewingRow(null)}>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setViewingRow(null)}
+                >
                   Close
                 </button>
                 {canEdit && (
                   <button
                     className="btn primary"
+                    type="button"
                     disabled={!viewingRow.isActive}
                     onClick={() => editRow(viewingRow)}
                   >
@@ -512,10 +713,12 @@ export default function SoftwareManagement() {
             </section>
           </div>
         )}
+
         <div className="tab-bar">
           {(Object.keys(config) as Tab[]).map((key) => (
             <button
               className={`tab-button${tab === key ? " active" : ""}`}
+              type="button"
               key={key}
               onClick={() => changeTab(key)}
             >
@@ -523,6 +726,7 @@ export default function SoftwareManagement() {
             </button>
           ))}
         </div>
+
         {(canAdd || (canEdit && editingId !== null)) && (
           <section className="panel">
             <div className="panel-head">
@@ -534,51 +738,146 @@ export default function SoftwareManagement() {
               <p>{current.intro}</p>
             </div>
             <div className="panel-body">
-              <form onSubmit={save}>
+              <form onSubmit={save} noValidate>
                 <div className="software-form-grid">
-                  {current.fields.map((field) => (
-                    <label key={field.key}>
-                      {field.label}
-                      {field.type === "select" ? (
-                        <select
-                          value={form[field.key] ?? ""}
-                          onChange={(event) =>
-                            setForm((old) => ({
-                              ...old,
-                              [field.key]: event.target.value,
-                            }))
-                          }
-                          required={!field.optional}
-                        >
-                          <option value="">
-                            Select {field.label.toLowerCase()}
-                          </option>
-                          {field.options?.map((value) => (
-                            <option key={value}>{value}</option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          type={field.type ?? "text"}
-                          min={field.type === "number" ? 0 : undefined}
-                          value={form[field.key] ?? ""}
-                          onChange={(event) =>
-                            setForm((old) => ({
-                              ...old,
-                              [field.key]: event.target.value,
-                            }))
-                          }
-                          required={!field.optional}
-                        />
-                      )}
-                    </label>
-                  ))}
+                  {current.fields.map((field) => {
+                    const invalid = Boolean(fieldErrors[field.key]);
+                    const errorId = `${field.key}-error`;
+                    const common = {
+                      value: form[field.key] ?? "",
+                      required: !field.optional,
+                      "aria-invalid": invalid,
+                      "aria-describedby": invalid ? errorId : undefined,
+                      className: invalid ? "input-invalid" : "",
+                    };
+                    return (
+                      <label key={field.key}>
+                        {field.label}
+                        {field.type === "asset-select" ? (
+                          <select
+                            {...common}
+                            onChange={(event) =>
+                              updateField(field.key, event.target.value)
+                            }
+                            disabled={assetsLoading || assets.length === 0}
+                          >
+                            <option value="">
+                              {assetsLoading
+                                ? "Loading assets..."
+                                : assets.length === 0
+                                  ? "No active assets available"
+                                  : "Select asset tag"}
+                            </option>
+                            {assets.map((asset) => {
+                              const description =
+                                asset.assetName?.trim() ||
+                                asset.name?.trim() ||
+                                asset.product?.trim() ||
+                                asset.model?.trim() ||
+                                "";
+                              return (
+                                <option key={asset.id} value={asset.assetTag}>
+                                  {asset.assetTag}
+                                  {description ? ` - ${description}` : ""}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        ) : field.type === "license-select" ? (
+                          <select
+                            {...common}
+                            onChange={(event) =>
+                              updateField(field.key, event.target.value)
+                            }
+                            disabled={
+                              licensesLoading ||
+                              availableLicenseProducts.length === 0
+                            }
+                          >
+                            <option value="">
+                              {licensesLoading
+                                ? "Loading software licenses..."
+                                : availableLicenseProducts.length === 0
+                                  ? "No active software license products"
+                                  : "Select software license product"}
+                            </option>
+                            {availableLicenseProducts.map((license) => {
+                              const product = String(license.product ?? "");
+                              const seats = Number(license.seats ?? 0);
+                              const used = rows.installations.filter(
+                                (item) =>
+                                  item.isActive !== false &&
+                                  item.id !== editingId &&
+                                  String(item.license ?? "").trim() === product,
+                              ).length;
+                              const remaining = Math.max(0, seats - used);
+                              return (
+                                <option
+                                  key={license.id}
+                                  value={product}
+                                  disabled={remaining === 0}
+                                >
+                                  {product}
+                                  {license.vendor
+                                    ? ` - ${String(license.vendor)}`
+                                    : ""}
+                                  {` (${remaining}/${seats} seats available)`}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        ) : field.type === "select" ? (
+                          <select
+                            {...common}
+                            onChange={(event) =>
+                              updateField(field.key, event.target.value)
+                            }
+                          >
+                            <option value="">
+                              Select {field.label.toLowerCase()}
+                            </option>
+                            {field.options?.map((value) => (
+                              <option key={value} value={value}>
+                                {value}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            {...common}
+                            type={field.type ?? "text"}
+                            min={field.type === "number" ? 0 : undefined}
+                            onChange={(event) =>
+                              updateField(field.key, event.target.value)
+                            }
+                          />
+                        )}
+                        {invalid && (
+                          <span
+                            id={errorId}
+                            className="field-error"
+                            role="alert"
+                          >
+                            {fieldErrors[field.key]}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
                 </div>
                 <div className="form-footer">
                   <button className="btn" type="button" onClick={resetForm}>
                     Clear
                   </button>
-                  <button className="btn primary" disabled={saving}>
+                  <button
+                    className="btn primary"
+                    type="submit"
+                    disabled={
+                      saving ||
+                      assetsLoading ||
+                      (tab === "installations" && licensesLoading)
+                    }
+                  >
                     {saving
                       ? "Saving..."
                       : editingId === null
@@ -590,6 +889,7 @@ export default function SoftwareManagement() {
             </div>
           </section>
         )}
+
         <section className="panel">
           <div className="software-toolbar">
             <div>
@@ -608,7 +908,9 @@ export default function SoftwareManagement() {
               >
                 <option value="">All values</option>
                 {filterOptions.map((value) => (
-                  <option key={value}>{value}</option>
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
                 ))}
               </select>
             </div>
@@ -669,6 +971,7 @@ export default function SoftwareManagement() {
                         <div className="table-actions">
                           <button
                             className="mini-btn view"
+                            type="button"
                             onClick={() => setViewingRow(row)}
                           >
                             View
@@ -676,6 +979,7 @@ export default function SoftwareManagement() {
                           {canEdit && (
                             <button
                               className="mini-btn"
+                              type="button"
                               disabled={!row.isActive}
                               onClick={() => editRow(row)}
                             >
@@ -689,6 +993,7 @@ export default function SoftwareManagement() {
                                   ? "mini-btn deactivate"
                                   : "mini-btn activate"
                               }
+                              type="button"
                               disabled={updatingId === row.id}
                               onClick={() => void changeStatus(row)}
                             >
@@ -717,6 +1022,7 @@ export default function SoftwareManagement() {
               <div>
                 <button
                   className="btn"
+                  type="button"
                   disabled={safePage === 1}
                   onClick={() => setCurrentPage(safePage - 1)}
                 >
@@ -732,6 +1038,7 @@ export default function SoftwareManagement() {
                         ? "software-page-number active"
                         : "software-page-number"
                     }
+                    type="button"
                     key={page}
                     onClick={() => setCurrentPage(page)}
                   >
@@ -740,6 +1047,7 @@ export default function SoftwareManagement() {
                 ))}
                 <button
                   className="btn"
+                  type="button"
                   disabled={safePage === totalPages}
                   onClick={() => setCurrentPage(safePage + 1)}
                 >
