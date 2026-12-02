@@ -401,7 +401,7 @@ export default function SoftwareManagement() {
   const pageRows = visibleRows.slice(pageStart, pageStart + PAGE_SIZE);
   const filterOptions =
     tab === "warranty"
-      ? ["Active", "Expiring Soon", "Expired", "Inactive"]
+      ? ["Expiring Soon", "Expired"]
       : ["Active", "Inactive"];
   function updateField(key: string, value: string) {
     setForm((old) => ({ ...old, [key]: value }));
