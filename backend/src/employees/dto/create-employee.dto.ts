@@ -1,5 +1,13 @@
 import { Transform } from "class-transformer";
-import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from "class-validator";
 import { EmployeeStatus } from "../entities/employee.entity";
 
 const emptyToNull = ({ value }: { value: unknown }) =>
@@ -8,15 +16,11 @@ const emptyToNull = ({ value }: { value: unknown }) =>
 export class CreateEmployeeDto {
   @IsString()
   @IsNotEmpty()
-  @MaxLength(50)
-  @Matches(/^[A-Za-z0-9._-]+$/, {
-    message: "Staff code can contain letters, numbers, dots, underscores, and hyphens only.",
-  })
-  staffCode!: string;
-
-  @IsString()
-  @IsNotEmpty()
   @MaxLength(150)
+  @Matches(/^[\p{L}\p{M}]+(?: [\p{L}\p{M}]+)*$/u, {
+    message:
+      "Full name can contain letters and single spaces only. Numbers and special characters are not allowed.",
+  })
   fullName!: string;
 
   @IsOptional()
@@ -35,6 +39,9 @@ export class CreateEmployeeDto {
   @Transform(emptyToNull)
   @IsString()
   @MaxLength(50)
+  @Matches(/^\d+$/, {
+    message: "Phone number can contain digits only.",
+  })
   phone?: string | null;
 
   @IsOptional()

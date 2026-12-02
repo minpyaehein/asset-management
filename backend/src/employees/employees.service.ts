@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
@@ -31,19 +32,31 @@ export class EmployeesService {
     actorId: number | null,
     ipAddress: string | null,
   ): Promise<Employee> {
-    await this.ensureUnique(dto.staffCode, dto.email ?? null);
+    await this.ensureEmailUnique(dto.email ?? null);
 
-    const saved = await this.employeesRepository.save(
-      this.employeesRepository.create({
-        staffCode: dto.staffCode.trim(),
-        fullName: dto.fullName.trim(),
-        department: this.text(dto.department),
-        email: this.email(dto.email),
-        phone: this.text(dto.phone),
-        jobTitle: this.text(dto.jobTitle),
-        location: this.text(dto.location),
-        status: dto.status,
-      }),
+    const saved = await this.employeesRepository.manager.transaction(
+      async (manager) => {
+        // staff_code is currently NOT NULL and UNIQUE. A temporary unique value
+        // lets PostgreSQL create the numeric primary key first. The final code
+        // then comes directly from that database-generated id.
+        const temporaryStaffCode = `TMP-${randomUUID()}`;
+        const created = await manager.save(
+          Employee,
+          manager.create(Employee, {
+            staffCode: temporaryStaffCode,
+            fullName: dto.fullName.trim().replace(/\s+/g, " "),
+            department: this.text(dto.department),
+            email: this.email(dto.email),
+            phone: this.text(dto.phone),
+            jobTitle: this.text(dto.jobTitle),
+            location: this.text(dto.location),
+            status: dto.status,
+          }),
+        );
+
+        created.staffCode = this.staffCode(created.id);
+        return manager.save(Employee, created);
+      },
     );
 
     await this.auditLogs.create({
@@ -69,16 +82,18 @@ export class EmployeesService {
     const existing = await this.findOne(id);
     const before = { ...existing };
 
-    await this.ensureUnique(
-      dto.staffCode ?? existing.staffCode,
+    await this.ensureEmailUnique(
       dto.email === undefined ? existing.email : dto.email,
       id,
     );
 
     const changes: Partial<Employee> = {};
-    if (dto.staffCode !== undefined) changes.staffCode = dto.staffCode.trim();
-    if (dto.fullName !== undefined) changes.fullName = dto.fullName.trim();
-    if (dto.department !== undefined) changes.department = this.text(dto.department);
+    if (dto.fullName !== undefined) {
+      changes.fullName = dto.fullName.trim().replace(/\s+/g, " ");
+    }
+    if (dto.department !== undefined) {
+      changes.department = this.text(dto.department);
+    }
     if (dto.email !== undefined) changes.email = this.email(dto.email);
     if (dto.phone !== undefined) changes.phone = this.text(dto.phone);
     if (dto.jobTitle !== undefined) changes.jobTitle = this.text(dto.jobTitle);
@@ -111,7 +126,6 @@ export class EmployeesService {
   ): Promise<Employee> {
     const employee = await this.findOne(id);
     const previousStatus = employee.status;
-
     if (previousStatus === status) return employee;
 
     employee.status = status;
@@ -132,29 +146,30 @@ export class EmployeesService {
     return updated;
   }
 
-  private async ensureUnique(
-    staffCode: string,
+  private staffCode(id: number): string {
+    return `EMP-${String(id).padStart(6, "0")}`;
+  }
+
+  private async ensureEmailUnique(
     email: string | null | undefined,
     excludedId?: number,
-  ) {
-    const codeQuery = this.employeesRepository
-      .createQueryBuilder("employee")
-      .where("LOWER(employee.staffCode) = LOWER(:staffCode)", {
-        staffCode: staffCode.trim(),
-      });
-
-    if (excludedId) codeQuery.andWhere("employee.id != :excludedId", { excludedId });
-    if (await codeQuery.getOne()) throw new ConflictException("Staff code already exists.");
-
+  ): Promise<void> {
     const normalizedEmail = this.email(email);
     if (!normalizedEmail) return;
 
-    const emailQuery = this.employeesRepository
+    const query = this.employeesRepository
       .createQueryBuilder("employee")
-      .where("LOWER(employee.email) = LOWER(:email)", { email: normalizedEmail });
+      .where("LOWER(employee.email) = LOWER(:email)", {
+        email: normalizedEmail,
+      });
 
-    if (excludedId) emailQuery.andWhere("employee.id != :excludedId", { excludedId });
-    if (await emailQuery.getOne()) throw new ConflictException("Employee email already exists.");
+    if (excludedId) {
+      query.andWhere("employee.id != :excludedId", { excludedId });
+    }
+
+    if (await query.getOne()) {
+      throw new ConflictException("Employee email already exists.");
+    }
   }
 
   private text(value: string | null | undefined): string | null {

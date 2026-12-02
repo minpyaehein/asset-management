@@ -52,6 +52,8 @@ type RoleResponse = {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
+const FULL_NAME_PATTERN = /^[\p{L}\p{M}]+(?: [\p{L}\p{M}]+)*$/u;
+const PHONE_PATTERN = /^\d+$/;
 
 function emptyForm(): EmployeeForm {
   return {
@@ -69,8 +71,8 @@ function emptyForm(): EmployeeForm {
 function sessionUserId() {
   const value = Number(
     sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      "0",
+    sessionStorage.getItem("stockwiseUserId") ??
+    "0",
   );
   return Number.isFinite(value) && value > 0 ? value : null;
 }
@@ -321,8 +323,21 @@ export default function Employees() {
 
     if (creating && !canAdd) return setError("Add permission is required.");
     if (!creating && !canEdit) return setError("Edit permission is required.");
-    if (!form.staffCode.trim() || !form.fullName.trim()) {
-      return setError("Staff code and full name are required.");
+    if (!form.fullName.trim()) {
+      return setError("Full name is required.");
+    }
+
+    const normalizedFullName = form.fullName.trim().replace(/\s+/g, " ");
+    const normalizedPhone = form.phone.trim();
+
+    if (!FULL_NAME_PATTERN.test(normalizedFullName)) {
+      return setError(
+        "Full name can contain letters and single spaces only. Numbers and special characters are not allowed.",
+      );
+    }
+
+    if (normalizedPhone && !PHONE_PATTERN.test(normalizedPhone)) {
+      return setError("Phone number can contain digits only.");
     }
 
     setSaving(true);
@@ -336,11 +351,10 @@ export default function Employees() {
           method: creating ? "POST" : "PATCH",
           headers: headers(true),
           body: JSON.stringify({
-            staffCode: form.staffCode.trim(),
-            fullName: form.fullName.trim(),
+            fullName: normalizedFullName,
             department: form.department.trim() || null,
             email: form.email.trim() || null,
-            phone: form.phone.trim() || null,
+            phone: normalizedPhone || null,
             jobTitle: form.jobTitle.trim() || null,
             location: form.location.trim() || null,
             status: form.status,
@@ -688,7 +702,6 @@ export default function Employees() {
                 <div className="employee-form-grid">
                   {(
                     [
-                      ["staffCode", "Staff Code"],
                       ["fullName", "Full Name"],
                       ["department", "Department"],
                       ["jobTitle", "Job Title"],
@@ -704,15 +717,34 @@ export default function Employees() {
                         type={key === "email" ? "email" : "text"}
                         value={form[key]}
                         maxLength={
-                          key === "staffCode" ? 50 : key === "email" ? 180 : 150
+                          key === "email" ? 180 : key === "phone" ? 50 : 150
                         }
-                        onChange={(event) =>
+                        inputMode={key === "phone" ? "numeric" : undefined}
+                        autoComplete={key === "phone" ? "tel" : undefined}
+                        title={
+                          key === "phone"
+                            ? "Digits only"
+                            : key === "fullName"
+                              ? "Letters and spaces only"
+                              : undefined
+                        }
+                        onChange={(event) => {
+                          const value =
+                            key === "phone"
+                              ? event.target.value.replace(/\D/g, "")
+                              : key === "fullName"
+                                ? event.target.value.replace(
+                                  /[^\p{L}\p{M} ]/gu,
+                                  "",
+                                )
+                                : event.target.value;
+
                           setForm((current) => ({
                             ...current,
-                            [key]: event.target.value,
-                          }))
-                        }
-                        required={key === "staffCode" || key === "fullName"}
+                            [key]: value,
+                          }));
+                        }}
+                        required={key === "fullName"}
                       />
                     </div>
                   ))}
