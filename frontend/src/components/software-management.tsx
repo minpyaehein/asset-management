@@ -28,6 +28,7 @@ type Row = Record<string, string | number | boolean | null> & {
 type UserResponse = {
   id: number;
   roleId: number;
+  fullName: string;
   status: "Active" | "Inactive";
 };
 type RoleResponse = {
@@ -106,7 +107,7 @@ const config: Record<
         key: "status",
         label: "Status",
         type: "select",
-        options: ["Active", "Expiring Soon", "Expired", "Inactive"],
+        options: ["Expiring Soon", "Expired"],
       },
     ],
   },
@@ -119,6 +120,16 @@ function sessionUserId() {
       "0",
   );
   return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function statusClass(value: string) {
+  return value.trim().toLowerCase().replace(/\s+/g, "-");
+}
+
+function recordStatus(row: Row, currentTab: Tab) {
+  if (!row.isActive) return "Inactive";
+  if (currentTab === "warranty") return String(row.status ?? "Active");
+  return "Active";
 }
 
 function readRows(body: unknown): Row[] {
@@ -134,6 +145,7 @@ function readRows(body: unknown): Row[] {
 export default function SoftwareManagement() {
   const [userId, setUserId] = useState<number | null>(null);
   const [permission, setPermission] = useState<Permission | null>(null);
+  const [currentUserName, setCurrentUserName] = useState("");
   const [tab, setTab] = useState<Tab>("licenses");
   const [rows, setRows] = useState<Record<Tab, Row[]>>({
     licenses: [],
@@ -194,6 +206,7 @@ export default function SoftwareManagement() {
       const user = userBody as UserResponse;
       if (user.status !== "Active")
         throw new Error("Your user account is inactive.");
+      setCurrentUserName(user.fullName?.trim() || "");
       const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
         headers: { Accept: "application/json" },
         cache: "no-store",
@@ -349,6 +362,20 @@ export default function SoftwareManagement() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1);
   }, [search, filter, tab]);
+  useEffect(() => {
+    if (
+      tab === "installations" &&
+      editingId === null &&
+      currentUserName &&
+      !form.installedBy
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setForm((currentForm) => ({
+        ...currentForm,
+        installedBy: currentUserName,
+      }));
+    }
+  }, [currentUserName, editingId, form.installedBy, tab]);
 
   const availableLicenseProducts = useMemo(() => {
     const products = new Map<string, Row>();
@@ -367,26 +394,20 @@ export default function SoftwareManagement() {
   const visibleRows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return rows[tab].filter((row) => {
-      const values = Object.values(row).map(String);
-      return (
-        (!term || values.join(" ").toLowerCase().includes(term)) &&
-        (!filter || values.includes(filter))
-      );
+      const matchesSearch =
+        !term ||
+        Object.values(row).map(String).join(" ").toLowerCase().includes(term);
+      return matchesSearch && (!filter || recordStatus(row, tab) === filter);
     });
   }, [filter, rows, search, tab]);
-
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = visibleRows.slice(pageStart, pageStart + PAGE_SIZE);
-  const filterOptions = [
-    ...new Set(
-      rows[tab]
-        .flatMap((row) => Object.values(row).map(String))
-        .filter(Boolean),
-    ),
-  ].slice(0, 30);
-
+  const filterOptions =
+    tab === "warranty"
+      ? ["Active", "Expiring Soon", "Expired", "Inactive"]
+      : ["Active", "Inactive"];
   function updateField(key: string, value: string) {
     setForm((old) => ({ ...old, [key]: value }));
     setFieldErrors((old) => {
@@ -396,8 +417,12 @@ export default function SoftwareManagement() {
       return next;
     });
   }
-  function resetForm() {
-    setForm({});
+  function resetForm(targetTab: Tab = tab) {
+    setForm(
+      targetTab === "installations" && currentUserName
+        ? { installedBy: currentUserName }
+        : {},
+    );
     setFieldErrors({});
     setEditingId(null);
   }
@@ -405,7 +430,7 @@ export default function SoftwareManagement() {
     setTab(next);
     setFilter("");
     setSearch("");
-    resetForm();
+    resetForm(next);
     setViewingRow(null);
   }
   function editRow(row: Row) {
@@ -866,7 +891,11 @@ export default function SoftwareManagement() {
                   })}
                 </div>
                 <div className="form-footer">
-                  <button className="btn" type="button" onClick={resetForm}>
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => resetForm()}
+                  >
                     Clear
                   </button>
                   <button
@@ -906,7 +935,7 @@ export default function SoftwareManagement() {
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
               >
-                <option value="">All values</option>
+                <option value="">All statuses</option>
                 {filterOptions.map((value) => (
                   <option key={value} value={value}>
                     {value}
@@ -953,7 +982,20 @@ export default function SoftwareManagement() {
                     >
                       {current.fields.map((field) => (
                         <td key={field.key}>
-                          {String(row[field.key] ?? "") || "—"}
+                          {field.key === "status" ? (
+                            <span
+                              className={`software-status ${String(
+                                row[field.key] ?? "Inactive",
+                              )
+                                .trim()
+                                .toLowerCase()
+                                .replace(/\s+/g, "-")}`}
+                            >
+                              {String(row[field.key] ?? "Inactive")}
+                            </span>
+                          ) : (
+                            String(row[field.key] ?? "") || "—"
+                          )}
                         </td>
                       ))}
                       <td>
