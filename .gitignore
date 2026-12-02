@@ -63,3 +63,5 @@ test-results/
 tmp/
 temp/
 *.tmp
+
+asset_management.dump
