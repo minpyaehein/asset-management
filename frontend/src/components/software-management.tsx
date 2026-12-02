@@ -121,11 +121,6 @@ function sessionUserId() {
   );
   return Number.isFinite(value) && value > 0 ? value : null;
 }
-
-function statusClass(value: string) {
-  return value.trim().toLowerCase().replace(/\s+/g, "-");
-}
-
 function recordStatus(row: Row, currentTab: Tab) {
   if (!row.isActive) return "Inactive";
   if (currentTab === "warranty") return String(row.status ?? "Active");
