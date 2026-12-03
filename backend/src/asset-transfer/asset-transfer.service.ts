@@ -1,6 +1,8 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { Asset } from "../assets/entities/asset.entity";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { RolePermission } from "../roles/entities/role-permission.entity";
 import { Role } from "../roles/entities/role.entity";
@@ -13,6 +15,7 @@ import { AssetTransferRecord } from "./entities/asset-transfer.entity";
 export class AssetTransferService {
   constructor(
     @InjectRepository(AssetTransferRecord) private readonly repository: Repository<AssetTransferRecord>,
+    @InjectRepository(Asset) private readonly assets: Repository<Asset>,
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Role) private readonly roles: Repository<Role>,
     @InjectRepository(RolePermission) private readonly permissions: Repository<RolePermission>,
@@ -40,13 +43,25 @@ export class AssetTransferService {
   async create(dto: CreateAssetTransferDto, actorId: number, ipAddress: string | null) {
     const permission = await this.permission(actorId);
     if (!permission.canAdd) throw new ForbiddenException("Add permission is required.");
-    await this.ensureUnique(dto.transferId);
-    const saved = await this.repository.save(this.repository.create({
-      transferId: dto.transferId.trim(), assetTag: this.text(dto.assetTag),
-      fromLocation: this.text(dto.fromLocation), toLocation: this.text(dto.toLocation),
-      requestedBy: this.text(dto.requestedBy), date: dto.date ?? null,
-      status: dto.status, isActive: true, createdByUserId: actorId,
-    }));
+    const assetTag = await this.validateAssetTag(dto.assetTag);
+    const saved = await this.repository.manager.transaction(async (manager) => {
+      const created = await manager.save(
+        AssetTransferRecord,
+        manager.create(AssetTransferRecord, {
+          transferId: `TMP-${randomUUID()}`,
+          assetTag,
+          fromLocation: this.text(dto.fromLocation),
+          toLocation: this.text(dto.toLocation),
+          requestedBy: this.text(dto.requestedBy),
+          date: dto.date ?? null,
+          status: dto.status,
+          isActive: true,
+          createdByUserId: actorId,
+        }),
+      );
+      created.transferId = `TRF-${String(created.id).padStart(6, "0")}`;
+      return manager.save(AssetTransferRecord, created);
+    });
     await this.auditLogs.create({ userId: actorId, ipAddress, action: "CREATE", module: "Asset Transfer", entityType: "AssetTransfer", entityId: String(saved.id), description: `Created asset transfer ${saved.transferId}`, newValues: saved });
     return saved;
   }
@@ -56,10 +71,11 @@ export class AssetTransferService {
     if (!permission.canEdit) throw new ForbiddenException("Edit permission is required.");
     const existing = await this.findOne(id, actorId);
     const before = { ...existing };
-    if (dto.transferId !== undefined) await this.ensureUnique(dto.transferId, id);
+    const assetTag = dto.assetTag === undefined
+      ? undefined
+      : await this.validateAssetTag(dto.assetTag);
     await this.repository.update(id, {
-      ...(dto.transferId !== undefined ? { transferId: dto.transferId.trim() } : {}),
-      ...(dto.assetTag !== undefined ? { assetTag: this.text(dto.assetTag) } : {}),
+      ...(assetTag !== undefined ? { assetTag } : {}),
       ...(dto.fromLocation !== undefined ? { fromLocation: this.text(dto.fromLocation) } : {}),
       ...(dto.toLocation !== undefined ? { toLocation: this.text(dto.toLocation) } : {}),
       ...(dto.requestedBy !== undefined ? { requestedBy: this.text(dto.requestedBy) } : {}),
@@ -94,11 +110,13 @@ export class AssetTransferService {
     return permission;
   }
 
-  private async ensureUnique(transferId: string, excludedId?: number) {
-    const query = this.repository.createQueryBuilder("transfer").where("LOWER(transfer.transferId) = LOWER(:transferId)", { transferId: transferId.trim() });
-    if (excludedId) query.andWhere("transfer.id != :excludedId", { excludedId });
-    if (await query.getOne()) throw new ConflictException("Transfer ID already exists.");
+  private async validateAssetTag(assetTag: string) {
+    const normalized = assetTag.trim();
+    const asset = await this.assets.findOne({ where: { assetTag: normalized } });
+    if (!asset) {
+      throw new BadRequestException("Selected Asset Tag does not exist.");
+    }
+    return asset.assetTag;
   }
-
   private text(value: string | null | undefined) { const normalized = value?.trim(); return normalized ? normalized : null; }
 }

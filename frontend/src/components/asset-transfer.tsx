@@ -30,8 +30,15 @@ type Transfer = {
   createdAt: string;
   updatedAt: string;
 };
+type AssetOption = {
+  id: number;
+  assetTag: string;
+  category: string;
+  brand: string | null;
+  model: string | null;
+  status: string;
+};
 type Form = {
-  transferId: string;
   assetTag: string;
   fromLocation: string;
   toLocation: string;
@@ -50,7 +57,6 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001",
   SIZE = 10,
   statuses: TransferStatus[] = ["Pending", "Approved", "Completed", "Rejected"];
 const empty = (): Form => ({
-  transferId: "",
   assetTag: "",
   fromLocation: "",
   toLocation: "",
@@ -70,6 +76,7 @@ export default function AssetTransfer() {
   const [userId, setUserId] = useState<number | null>(null),
     [permission, setPermission] = useState<Permission | null>(null),
     [rows, setRows] = useState<Transfer[]>([]),
+    [assets, setAssets] = useState<AssetOption[]>([]),
     [form, setForm] = useState<Form>(empty),
     [edit, setEdit] = useState<number | null>(null),
     [view, setView] = useState<Transfer | null>(null),
@@ -142,6 +149,13 @@ export default function AssetTransfer() {
         b = await r.json().catch(() => null);
       if (!r.ok) throw new Error(b?.message);
       setRows(Array.isArray(b) ? b : []);
+      const assetResponse = await fetch(`${API}/assets`, {
+        headers: headers(),
+        cache: "no-store",
+      });
+      const assetBody = await assetResponse.json().catch(() => null);
+      if (!assetResponse.ok) throw new Error(assetBody?.message);
+      setAssets(Array.isArray(assetBody) ? assetBody : []);
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load transfers.");
@@ -190,7 +204,6 @@ export default function AssetTransfer() {
   };
   const editRow = (r: Transfer) => {
     setForm({
-      transferId: r.transferId,
       assetTag: r.assetTag ?? "",
       fromLocation: r.fromLocation ?? "",
       toLocation: r.toLocation ?? "",
@@ -214,8 +227,7 @@ export default function AssetTransfer() {
             method: isNew ? "POST" : "PATCH",
             headers: headers(true),
             body: JSON.stringify({
-              transferId: form.transferId.trim(),
-              assetTag: form.assetTag.trim() || null,
+              assetTag: form.assetTag.trim(),
               fromLocation: form.fromLocation.trim() || null,
               toLocation: form.toLocation.trim() || null,
               requestedBy: form.requestedBy.trim() || null,
@@ -434,10 +446,27 @@ export default function AssetTransfer() {
             <div className="panel-body">
               <form onSubmit={save}>
                 <div className="transfer-form-grid">
+                  <label>
+                    Asset Tag
+                    <select
+                      value={form.assetTag}
+                      onChange={(e) =>
+                        setForm((c) => ({ ...c, assetTag: e.target.value }))
+                      }
+                      required
+                    >
+                      <option value="">Select an asset</option>
+                      {assets.map((asset) => (
+                        <option key={asset.id} value={asset.assetTag}>
+                          {asset.assetTag} | {asset.category}
+                          {asset.brand ? ` | ${asset.brand}` : ""}
+                          {asset.model ? ` ${asset.model}` : ""} | {asset.status}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {(
                     [
-                      ["transferId", "Transfer ID"],
-                      ["assetTag", "Asset Tag"],
                       ["fromLocation", "From Location"],
                       ["toLocation", "To Location"],
                       ["requestedBy", "Requested By"],
@@ -447,11 +476,10 @@ export default function AssetTransfer() {
                       {l}
                       <input
                         value={form[k]}
-                        maxLength={k === "transferId" ? 80 : 150}
+                        maxLength={150}
                         onChange={(e) =>
                           setForm((c) => ({ ...c, [k]: e.target.value }))
                         }
-                        required={k === "transferId"}
                       />
                     </label>
                   ))}
