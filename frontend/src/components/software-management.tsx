@@ -122,9 +122,11 @@ function sessionUserId() {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 function recordStatus(row: Row, currentTab: Tab) {
-  if (!row.isActive) return "Inactive";
-  if (currentTab === "warranty") return String(row.status ?? "Active");
-  return "Active";
+  if (currentTab === "warranty") {
+    return String(row.status ?? "");
+  }
+
+  return row.isActive ? "Active" : "Inactive";
 }
 
 function readRows(body: unknown): Row[] {
@@ -400,9 +402,7 @@ export default function SoftwareManagement() {
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = visibleRows.slice(pageStart, pageStart + PAGE_SIZE);
   const filterOptions =
-    tab === "warranty"
-      ? ["Expiring Soon", "Expired"]
-      : ["Active", "Inactive"];
+    tab === "warranty" ? ["Expiring Soon", "Expired"] : ["Active", "Inactive"];
   function updateField(key: string, value: string) {
     setForm((old) => ({ ...old, [key]: value }));
     setFieldErrors((old) => {
@@ -628,8 +628,7 @@ export default function SoftwareManagement() {
             <div className="eyebrow">Software workspace</div>
             <h1>Software &amp; Warranty</h1>
             <p>
-              Manage licenses, installations, warranty records, and expiry
-              dates.
+              Manage software licenses, installations, and warranty expirations.
             </p>
           </div>
           {canExport && (

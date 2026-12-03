@@ -131,38 +131,20 @@
 
 .software-status {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 5px 10px;
+  padding: 5px 8px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 800;
-  line-height: 1;
-  white-space: nowrap;
 }
 
 .software-status.active {
-  background-color: #dcfce7;
+  background: #dcfce7;
   color: #166534;
-  border: 1px solid #86efac;
-}
-
-.software-status.expiring-soon {
-  background-color: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
-}
-
-.software-status.expired {
-  background-color: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fca5a5;
 }
 
 .software-status.inactive {
-  background-color: #e2e8f0;
-  color: #475569;
-  border: 1px solid #cbd5e1;
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 .software-inactive-row {
@@ -359,4 +341,41 @@
   .field-error {
     color: #fca5a5;
   }
+}
+
+/* Final warranty and record status palette */
+.software-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.software-status.active {
+  background-color: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.software-status.expiring-soon {
+  background-color: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.software-status.expired {
+  background-color: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.software-status.inactive {
+  background-color: #e2e8f0;
+  color: #475569;
+  border: 1px solid #cbd5e1;
 }
