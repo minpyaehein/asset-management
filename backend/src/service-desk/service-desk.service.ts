@@ -1,5 +1,5 @@
+import { randomUUID } from "node:crypto";
 import {
-  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -74,21 +74,24 @@ export class ServiceDeskService {
       throw new ForbiddenException("Add permission is required.");
     }
 
-    await this.ensureUnique(dto.ticketId);
-
-    const saved = await this.repository.save(
-      this.repository.create({
-        ticketId: dto.ticketId.trim(),
-        requester: this.text(dto.requester),
-        category: dto.category,
-        priority: dto.priority,
-        status: dto.status,
-        createdDate: dto.createdDate ?? null,
-        summary: this.text(dto.summary),
-        isActive: true,
-        createdByUserId: actorId,
-      }),
-    );
+    const saved = await this.repository.manager.transaction(async (manager) => {
+      const created = await manager.save(
+        ServiceDeskTicket,
+        manager.create(ServiceDeskTicket, {
+          ticketId: `TMP-${randomUUID()}`,
+          requester: dto.requester.trim(),
+          category: dto.category,
+          priority: dto.priority,
+          status: dto.status,
+          createdDate: dto.createdDate ?? null,
+          summary: this.text(dto.summary),
+          isActive: true,
+          createdByUserId: actorId,
+        }),
+      );
+      created.ticketId = `TKT-${String(created.id).padStart(6, "0")}`;
+      return manager.save(ServiceDeskTicket, created);
+    });
 
     await this.auditLogs.create({
       userId: actorId,
@@ -118,16 +121,9 @@ export class ServiceDeskService {
     const existing = await this.findOne(id, actorId);
     const before = { ...existing };
 
-    if (dto.ticketId !== undefined) {
-      await this.ensureUnique(dto.ticketId, id);
-    }
-
     await this.repository.update(id, {
-      ...(dto.ticketId !== undefined
-        ? { ticketId: dto.ticketId.trim() }
-        : {}),
       ...(dto.requester !== undefined
-        ? { requester: this.text(dto.requester) }
+        ? { requester: dto.requester.trim() }
         : {}),
       ...(dto.category !== undefined ? { category: dto.category } : {}),
       ...(dto.priority !== undefined ? { priority: dto.priority } : {}),
@@ -215,21 +211,6 @@ export class ServiceDeskService {
     return permission;
   }
 
-  private async ensureUnique(ticketId: string, excludedId?: number) {
-    const query = this.repository
-      .createQueryBuilder("ticket")
-      .where("LOWER(ticket.ticketId) = LOWER(:ticketId)", {
-        ticketId: ticketId.trim(),
-      });
-
-    if (excludedId) {
-      query.andWhere("ticket.id != :excludedId", { excludedId });
-    }
-
-    if (await query.getOne()) {
-      throw new ConflictException("Ticket ID already exists.");
-    }
-  }
 
   private text(value: string | null | undefined): string | null {
     const normalized = value?.trim();

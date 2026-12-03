@@ -9,7 +9,7 @@ export enum TicketStatus { OPEN = "Open", IN_PROGRESS = "In Progress", WAITING =
 export class ServiceDeskTicket {
   @PrimaryGeneratedColumn() id!: number;
   @Column({ name: "ticket_id", type: "varchar", length: 80 }) ticketId!: string;
-  @Column({ type: "varchar", length: 150, nullable: true }) requester!: string | null;
+  @Column({ type: "varchar", length: 150 }) requester!: string;
   @Column({ type: "enum", enum: TicketCategory, enumName: "service_desk_tickets_category_enum" }) category!: TicketCategory;
   @Column({ type: "enum", enum: TicketPriority, enumName: "service_desk_tickets_priority_enum", default: TicketPriority.MEDIUM }) priority!: TicketPriority;
   @Column({ type: "enum", enum: TicketStatus, enumName: "service_desk_tickets_status_enum", default: TicketStatus.OPEN }) status!: TicketStatus;

@@ -35,7 +35,6 @@ type Ticket = {
   updatedAt: string;
 };
 type TicketForm = {
-  ticketId: string;
   requester: string;
   category: TicketCategory | "";
   priority: TicketPriority;
@@ -72,7 +71,6 @@ const categories: TicketCategory[] = [
     "Closed",
   ];
 const emptyForm = (): TicketForm => ({
-  ticketId: "",
   requester: "",
   category: "",
   priority: "Medium",
@@ -219,7 +217,6 @@ export default function ServiceDesk() {
   const openEdit = (t: Ticket) => {
     if (!canEdit) return setError("Edit permission is required.");
     setForm({
-      ticketId: t.ticketId,
       requester: t.requester ?? "",
       category: t.category,
       priority: t.priority,
@@ -235,8 +232,8 @@ export default function ServiceDesk() {
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const create = editingId === null;
-    if (!form.ticketId.trim() || !form.category)
-      return setError("Ticket ID and category are required.");
+    if (!form.requester.trim() || !form.category)
+      return setError("Requester and category are required.");
     setSaving(true);
     try {
       const r = await fetch(
@@ -247,8 +244,7 @@ export default function ServiceDesk() {
             method: create ? "POST" : "PATCH",
             headers: headers(true),
             body: JSON.stringify({
-              ticketId: form.ticketId.trim(),
-              requester: form.requester.trim() || null,
+              requester: form.requester.trim(),
               category: form.category,
               priority: form.priority,
               status: form.status,
@@ -468,17 +464,6 @@ export default function ServiceDesk() {
               <form onSubmit={save}>
                 <div className="ticket-form-grid">
                   <label>
-                    Ticket ID
-                    <input
-                      value={form.ticketId}
-                      maxLength={80}
-                      onChange={(e) =>
-                        setForm((c) => ({ ...c, ticketId: e.target.value }))
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
                     Requester
                     <input
                       value={form.requester}
@@ -486,6 +471,7 @@ export default function ServiceDesk() {
                       onChange={(e) =>
                         setForm((c) => ({ ...c, requester: e.target.value }))
                       }
+                      required
                     />
                   </label>
                   <label>
