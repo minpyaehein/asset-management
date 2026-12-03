@@ -438,6 +438,7 @@ export default function Master({ children }: MasterProps) {
 
   function handleLogout() {
     [
+      "assetManagementAccessToken",
       "assetManagementRole",
       "assetManagementName",
       "assetManagementUserId",
@@ -495,7 +496,7 @@ export default function Master({ children }: MasterProps) {
           <Link className="brand" href={firstAvailableRoute} onClick={handleNavigationClick}>
             <span className="brand-mark">
               <Image
-                src="/logo.png"
+                src="/asset-management-system/logo.png"
                 alt="Golden Pride logo"
                 width={38}
                 height={38}

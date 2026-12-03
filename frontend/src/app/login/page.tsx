@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 
 type LoginResponse = {
+  accessToken: string;
+  tokenType: "Bearer";
+  expiresIn: string;
   user: {
     id: number;
     username: string;
@@ -70,6 +73,20 @@ export default function LoginPage() {
 
       const result = body as LoginResponse;
 
+      if (!result.accessToken) {
+        throw new Error("The server did not return an access token.");
+      }
+
+      sessionStorage.setItem(
+        "assetManagementAccessToken",
+        result.accessToken,
+      );
+
+      sessionStorage.setItem(
+        "assetManagementUserId",
+        String(result.user.id),
+      );
+
       sessionStorage.setItem("assetManagementRole", result.accessRole);
       sessionStorage.setItem("assetManagementName", result.user.fullName);
       sessionStorage.setItem("assetManagementUserId", String(result.user.id));
@@ -97,7 +114,7 @@ export default function LoginPage() {
         <div className="brand">
           <span className="brand-mark">
             <Image
-              src="/logo.png"
+              src="/asset-management-system/logo.png"
               alt="Golden Pride logo"
               width={42}
               height={42}
