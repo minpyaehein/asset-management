@@ -121,7 +121,6 @@ const navigationGroups: NavigationGroup[] = [
   {
     caption: "Operations",
     items: [
-      { label: "Service Desk", href: "/service-desk", icon: "◉", module: "Service Desk" },
       {
         label: "Asset Transfer",
         href: "/asset-transfer",
