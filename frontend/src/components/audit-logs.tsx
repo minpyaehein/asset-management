@@ -110,12 +110,10 @@ export default function AuditLogs() {
 
   const authHeaders = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
-    const storedUserId = sessionStorage.getItem("assetManagementUserId");
     return {
       Accept: "application/json",
       ...(json ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
     };
   }, []);
   const loadAccess = useCallback(async () => {
@@ -147,10 +145,7 @@ export default function AuditLogs() {
       background ? setRefreshing(true) : setLoading(true);
       try {
         const response = await fetch(`${API_URL}/audit-logs?limit=500`, {
-          headers: {
-            Accept: "application/json",
-            "X-User-Id": String(currentUserId),
-          },
+          headers: authHeaders(),
           cache: "no-store",
         });
         const body = await response.json().catch(() => null);

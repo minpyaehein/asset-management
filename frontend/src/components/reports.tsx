@@ -34,14 +34,7 @@ const safeNumber = (value: unknown) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
-function getUserId() {
-  const id = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      0,
-  );
-  return Number.isFinite(id) && id > 0 ? id : null;
-}
+
 function daysRemaining(expiry: string, generatedAt: string) {
   return Math.ceil(
     (new Date(`${expiry}T00:00:00.000Z`).getTime() -
@@ -96,12 +89,10 @@ function normalize(value: unknown): ReportData {
 
 function authHeaders(json = false): Record<string, string> {
   const token = sessionStorage.getItem("assetManagementAccessToken");
-  const storedUserId = sessionStorage.getItem("assetManagementUserId");
   return {
     Accept: "application/json",
     ...(json ? { "Content-Type": "application/json" } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
   };
 }
 
@@ -114,12 +105,6 @@ export default function Reports() {
   const [error, setError] = useState("");
 
   const loadReports = useCallback(async (silent = false) => {
-    const userId = getUserId();
-    if (!userId) {
-      setError("Your login session is incomplete. Sign in again.");
-      setLoading(false);
-      return;
-    }
     if (!silent) setRefreshing(true);
     try {
       const response = await fetch(`${API_URL}/reports/summary`, {

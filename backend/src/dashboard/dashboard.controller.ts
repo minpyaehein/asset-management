@@ -1,21 +1,16 @@
-import {
-  Controller,
-  Get,
-  Headers,
-  UnauthorizedException,
-} from "@nestjs/common";
+import { Controller, Get, UseGuards } from "@nestjs/common";
+import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import type { AuthenticatedUser } from "../auth/jwt.strategy";
 import { DashboardService } from "./dashboard.service";
 
 @Controller("dashboard")
+@UseGuards(JwtAuthGuard)
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get("summary")
-  summary(@Headers("x-user-id") value?: string) {
-    const userId = Number(value);
-    if (!Number.isInteger(userId) || userId <= 0) {
-      throw new UnauthorizedException("A valid X-User-Id header is required.");
-    }
-    return this.dashboardService.summary(userId);
+  summary(@CurrentUser() user: AuthenticatedUser) {
+    return this.dashboardService.summary(user.id);
   }
 }

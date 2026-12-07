@@ -191,23 +191,14 @@ function normalizeDashboardResponse(value: unknown): DashboardResponse {
   };
 }
 
-function getUserId() {
-  const value = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-    sessionStorage.getItem("stockwiseUserId") ??
-    "0",
-  );
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
+
 
 function authHeaders(json = false): Record<string, string> {
   const token = sessionStorage.getItem("assetManagementAccessToken");
-  const storedUserId = sessionStorage.getItem("assetManagementUserId");
   return {
     Accept: "application/json",
     ...(json ? { "Content-Type": "application/json" } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
   };
 }
 
@@ -221,22 +212,13 @@ export default function Dashboard() {
   const [error, setError] = useState("");
 
   const loadDashboard = useCallback(async (silent = false) => {
-    const userId = getUserId();
-    if (!userId) {
-      setError("Your login session is incomplete. Sign out and sign in again.");
-      setLoading(false);
-      return;
-    }
 
     if (!silent) setRefreshing(true);
     setError("");
 
     try {
       const response = await fetch(`${API_URL}/dashboard/summary`, {
-        headers: {
-          Accept: "application/json",
-          "X-User-Id": String(userId),
-        },
+        headers: authHeaders(),
         cache: "no-store",
       });
       const body = await response.json().catch(() => null);

@@ -13,20 +13,13 @@ type Notice = {
   createdAt: string;
 };
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
-const getId = () =>
-  Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      0,
-  );
+
 function authHeaders(json = false): Record<string, string> {
   const token = sessionStorage.getItem("assetManagementAccessToken");
-  const storedUserId = sessionStorage.getItem("assetManagementUserId");
   return {
     Accept: "application/json",
     ...(json ? { "Content-Type": "application/json" } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
   };
 }
 
@@ -37,12 +30,6 @@ export default function Notifications() {
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState<number | "all" | null>(null);
   const load = useCallback(async () => {
-    const id = getId();
-    if (!id) {
-      setError("Login session is incomplete.");
-      setLoading(false);
-      return;
-    }
     try {
       const r = await fetch(`${API}/notifications`, {
         headers: authHeaders(),

@@ -1,28 +1,29 @@
-import { Controller, Get, Headers, Param, ParseIntPipe, Patch, UnauthorizedException } from "@nestjs/common";
+import { Controller, Get, Param, ParseIntPipe, Patch, UseGuards } from "@nestjs/common";
+import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import type { AuthenticatedUser } from "../auth/jwt.strategy";
 import { NotificationsService } from "./notifications.service";
 
 @Controller("notifications")
+@UseGuards(JwtAuthGuard)
 export class NotificationsController {
   constructor(private readonly service: NotificationsService) {}
 
   @Get()
-  findMine(@Headers("x-user-id") value?: string) {
-    return this.service.findForUser(this.userId(value));
+  findMine(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.findForUser(user.id);
   }
 
   @Patch("read-all")
-  readAll(@Headers("x-user-id") value?: string) {
-    return this.service.markAllRead(this.userId(value));
+  readAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.markAllRead(user.id);
   }
 
   @Patch(":id/read")
-  readOne(@Param("id", ParseIntPipe) id: number, @Headers("x-user-id") value?: string) {
-    return this.service.markRead(id, this.userId(value));
-  }
-
-  private userId(value?: string) {
-    const id = Number(value);
-    if (!Number.isInteger(id) || id <= 0) throw new UnauthorizedException("Valid X-User-Id is required.");
-    return id;
+  readOne(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.service.markRead(id, user.id);
   }
 }

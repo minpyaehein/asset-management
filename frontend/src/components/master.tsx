@@ -236,12 +236,14 @@ export default function Master({ children }: MasterProps) {
     sessionStorage.setItem(SIDEBAR_SCROLL_KEY, String(navigation.scrollTop));
   }, []);
 
-  const loadUnreadNotificationCount = useCallback(async (userId: number) => {
+  const loadUnreadNotificationCount = useCallback(async () => {
     try {
       const response = await fetch(`${API_URL}/notifications`, {
         headers: {
           Accept: "application/json",
-          "X-User-Id": String(userId),
+          ...(sessionStorage.getItem("assetManagementAccessToken")
+            ? { Authorization: `Bearer ${sessionStorage.getItem("assetManagementAccessToken")}` }
+            : {}),
         },
         cache: "no-store",
       });
@@ -332,7 +334,7 @@ export default function Master({ children }: MasterProps) {
         JSON.stringify(loadedPermissions),
       );
 
-      void loadUnreadNotificationCount(currentUser.id);
+      void loadUnreadNotificationCount();
     } catch (value) {
       setPermissions([]);
       setUnreadNotificationCount(0);
@@ -353,7 +355,7 @@ export default function Master({ children }: MasterProps) {
     const userId = getSessionUserId();
     if (!userId || isCheckingSession || accessError) return;
 
-    const refresh = () => void loadUnreadNotificationCount(userId);
+    const refresh = () => void loadUnreadNotificationCount();
     const timer = window.setInterval(refresh, NOTIFICATION_REFRESH_MS);
 
     window.addEventListener("focus", refresh);

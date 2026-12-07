@@ -217,12 +217,10 @@ export default function BulkAssetImport() {
 
   const authHeaders = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
-    const storedUserId = sessionStorage.getItem("assetManagementUserId");
     return {
       Accept: "application/json",
       ...(json ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
     };
   }, []);
   const loadAccess = useCallback(async () => {
@@ -359,11 +357,7 @@ export default function BulkAssetImport() {
     try {
       const response = await fetch(`${API_URL}/assets/bulk`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-User-Id": String(userId),
-        },
+        headers: authHeaders(true),
         body: JSON.stringify({
           assets: validRows.map(
             // eslint-disable-next-line @typescript-eslint/no-unused-vars
