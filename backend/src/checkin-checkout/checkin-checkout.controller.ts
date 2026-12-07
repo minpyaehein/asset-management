@@ -16,6 +16,5 @@ export class CheckinCheckoutController {
   @Get("options/employees") employees(@CurrentUser() user: AuthenticatedUser) { return this.service.activeEmployees(user.id); }
   @Get() findAll(@CurrentUser() user: AuthenticatedUser) { return this.service.findAll(user.id); }
   @Post("checkout") checkout(@Body() dto: CheckoutAssetDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) { return this.service.checkout(dto, user.id, request.ip ?? null); }
-  @Patch(":id/checkin") checkin(@Param("i
-    d", ParseIntPipe) id: number, @Body() dto: CheckinAssetDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) { return this.service.checkin(id, dto, user.id, request.ip ?? null); }
+  @Patch(":id/checkin") checkin(@Param("id", ParseIntPipe) id: number, @Body() dto: CheckinAssetDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) { return this.service.checkin(id, dto, user.id, request.ip ?? null); }
 }
