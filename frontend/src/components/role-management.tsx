@@ -77,7 +77,6 @@ const modules = [
   "Employees",
   "Check-in / Check-out",
   "Software & Warranty",
-  "Service Desk",
   "Asset Transfer",
   "Acknowledgement",
   "Asset Disposal",
@@ -192,14 +191,16 @@ export default function RoleManagement() {
     canExport = pagePermission?.canExport === true;
 
   const requestHeaders = useCallback(
-    (json = false): Record<string, string> => ({
-      Accept: "application/json",
-      ...(json ? { "Content-Type": "application/json" } : {}),
-      ...(currentUserId ? { "X-User-Id": String(currentUserId) } : {}),
-    }),
-    [currentUserId],
+    (json = false): Record<string, string> => {
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      return {
+        Accept: "application/json",
+        ...(json ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+    },
+    [],
   );
-
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
@@ -210,8 +211,8 @@ export default function RoleManagement() {
       return;
     }
     try {
-      const userResponse = await fetch(`${API_URL}/users/${id}`, {
-        headers: { Accept: "application/json" },
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers: requestHeaders(),
         cache: "no-store",
       });
       const userBody = await userResponse.json().catch(() => null);
@@ -222,7 +223,7 @@ export default function RoleManagement() {
         throw new Error("Your user account is inactive.");
       const roleResponse = await fetch(
         `${API_URL}/roles/${currentUser.roleId}`,
-        { headers: { Accept: "application/json" }, cache: "no-store" },
+        { headers: requestHeaders(), cache: "no-store" },
       );
       const roleBody = await roleResponse.json().catch(() => null);
       if (!roleResponse.ok)
@@ -1032,3 +1033,4 @@ export default function RoleManagement() {
     </Master>
   );
 }
+

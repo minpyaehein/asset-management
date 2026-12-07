@@ -119,7 +119,6 @@ export default function Employees() {
         Accept: "application/json",
         ...(json ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(userId ? { "X-User-Id": String(userId) } : {}),
       };
     },
     [userId],
@@ -127,52 +126,35 @@ export default function Employees() {
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
-    const id = sessionUserId();
-
-    if (!id) {
-      setError("Your login session is incomplete. Sign out and sign in again.");
-      setAccessLoading(false);
-      return;
-    }
-
     try {
-      const userResponse = await fetch(`${API_URL}/users/${id}`, {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      if (!token) throw new Error("Your login session has expired. Sign in again.");
+      const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
+      const userResponse = await fetch(`${API_URL}/users/me`, { headers, cache: "no-store" });
       const userBody = await userResponse.json().catch(() => null);
-      if (!userResponse.ok)
-        throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (userResponse.status === 401) {
+        sessionStorage.clear();
+        window.location.href = "/asset-management-system/login";
+        return;
+      }
+      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
       const user = userBody as UserResponse;
-      if (user.status !== "Active")
-        throw new Error("Your user account is inactive.");
-
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
+      if (user.status !== "Active") throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers, cache: "no-store" });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok)
-        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
       const role = roleBody as RoleResponse;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
-
-      setUserId(id);
-      setPermission(
-        role.permissions.find((item) => item.module === "Employees") ?? null,
-      );
+      setUserId(user.id);
+      
+      setPermission(role.permissions.find((item) => item.module === "Employees") ?? null);
     } catch (value) {
       setPermission(null);
-      setError(
-        value instanceof Error
-          ? value.message
-          : "Unable to load employee access.",
-      );
+      setError(value instanceof Error ? value.message : "Unable to load permissions.");
     } finally {
       setAccessLoading(false);
     }
   }, []);
-
   const loadEmployees = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);

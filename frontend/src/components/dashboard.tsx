@@ -200,6 +200,17 @@ function getUserId() {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+function authHeaders(json = false): Record<string, string> {
+  const token = sessionStorage.getItem("assetManagementAccessToken");
+  const storedUserId = sessionStorage.getItem("assetManagementUserId");
+  return {
+    Accept: "application/json",
+    ...(json ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
+  };
+}
+
 export default function Dashboard() {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [search, setSearch] = useState("");

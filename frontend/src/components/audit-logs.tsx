@@ -108,49 +108,38 @@ export default function AuditLogs() {
   const [currentPage, setCurrentPage] = useState(1);
   const [, setLastUpdated] = useState<Date | null>(null);
 
-  const loadAccess = useCallback(async () => {
-    const id = getSessionUserId();
-    if (!id) {
-      setError("Your login session is incomplete. Sign out and sign in again.");
-      setAccessLoading(false);
-      return;
-    }
-    try {
-      const userResponse = await fetch(`${API_URL}/users/${id}`, {
-        cache: "no-store",
-      });
-      const userBody = await userResponse.json().catch(() => null);
-      if (!userResponse.ok)
-        throw new Error(userBody?.message ?? "Unable to load current user.");
-      const user = userBody as CurrentUser;
-      if (user.status !== "Active")
-        throw new Error("Your user account is inactive.");
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
-        cache: "no-store",
-      });
-      const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok)
-        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
-      const role = roleBody as AssignedRole;
-      if (!role.isActive) throw new Error("Your assigned role is inactive.");
-      setCurrentUserId(id);
-      setCanView(
-        role.permissions.some(
-          (permission) =>
-            permission.module === "Audit Logs" && permission.canView,
-        ),
-      );
-    } catch (value) {
-      setError(
-        value instanceof Error
-          ? value.message
-          : "Unable to load Audit Logs permission.",
-      );
-    } finally {
-      setAccessLoading(false);
-    }
+  const authHeaders = useCallback((json = false): Record<string, string> => {
+    const token = sessionStorage.getItem("assetManagementAccessToken");
+    const storedUserId = sessionStorage.getItem("assetManagementUserId");
+    return {
+      Accept: "application/json",
+      ...(json ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
+    };
   }, []);
-
+  const loadAccess = useCallback(async () => {
+    setAccessLoading(true);
+    setError("");
+    try {
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      if (!token) throw new Error("Your login session has expired. Sign in again.");
+      const jwtHeaders = { Accept: "application/json", Authorization: `Bearer ${token}` };
+      const userResponse = await fetch(`${API_URL}/users/me`, { headers: jwtHeaders, cache: "no-store" });
+      const userBody = await userResponse.json().catch(() => null);
+      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      const user = userBody as CurrentUser;
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers: jwtHeaders, cache: "no-store" });
+      const roleBody = await roleResponse.json().catch(() => null);
+      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      const role = roleBody as AssignedRole;
+      setCurrentUserId(user.id);
+      setCanView(role.isActive && role.permissions.some((p) => p.module === "Audit Logs" && p.canView));
+    } catch (value) {
+      setCanView(false);
+      setError(value instanceof Error ? value.message : "Unable to load Audit Logs permission.");
+    } finally { setAccessLoading(false); }
+  }, []);
   const loadLogs = useCallback(
     async (background = false) => {
       if (!currentUserId || !canView) return;
@@ -185,7 +174,7 @@ export default function AuditLogs() {
         setRefreshing(false);
       }
     },
-    [canView, currentUserId],
+    [authHeaders, canView, currentUserId],
   );
 
   useEffect(() => {

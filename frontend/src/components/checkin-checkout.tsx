@@ -18,6 +18,8 @@ type Permission = {
   canDeactivate: boolean;
   canExport: boolean;
 };
+type UserResponse = { id: number; roleId: number; status: "Active" | "Inactive" };
+type RoleResponse = { id: number; isActive: boolean; permissions: Permission[] };
 type AssetOption = {
   id: number;
   assetTag: string;
@@ -83,46 +85,48 @@ export default function CheckinCheckout() {
     canCheckOut = permission?.canAdd === true,
     canCheckIn = permission?.canEdit === true,
     canExport = permission?.canExport === true;
-  const headers = useMemo<Record<string, string>>(
-    () => ({
+  const requestHeaders = useCallback((json = false): Record<string, string> => {
+    const token = sessionStorage.getItem("assetManagementAccessToken");
+    const storedUserId = sessionStorage.getItem("assetManagementUserId");
+    return {
       Accept: "application/json",
-      ...(userId ? { "X-User-Id": String(userId) } : {}),
-    }),
-    [userId],
-  );
-
+      ...(json ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
+    };
+  }, []);
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
-    const id = getSessionUserId();
-    if (!id) {
-      setUserId(null);
-      setPermission(null);
-      setError("Your login session is incomplete. Sign out and sign in again.");
-      setAccessLoading(false);
-      return;
-    }
     try {
-      const response = await fetch(`${API_URL}/checkin-checkout/access`, {
-        headers: { Accept: "application/json", "X-User-Id": String(id) },
-        cache: "no-store",
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok)
-        throw new Error(body?.message ?? "Unable to load role access.");
-      const access = body as AccessResponse;
-      setUserId(access.userId);
-      setPermission(access.permission);
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      if (!token) throw new Error("Your login session has expired. Sign in again.");
+      const jwtHeaders = { Accept: "application/json", Authorization: `Bearer ${token}` };
+      const userResponse = await fetch(`${API_URL}/users/me`, { headers: jwtHeaders, cache: "no-store" });
+      const userBody = await userResponse.json().catch(() => null);
+      if (userResponse.status === 401) {
+        sessionStorage.clear();
+        window.location.href = "/asset-management-system/login";
+        return;
+      }
+      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      const user = userBody as UserResponse;
+      if (user.status !== "Active") throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers: jwtHeaders, cache: "no-store" });
+      const roleBody = await roleResponse.json().catch(() => null);
+      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      const role = roleBody as RoleResponse;
+      if (!role.isActive) throw new Error("Your assigned role is inactive.");
+      setUserId(user.id);
+      
+      setPermission(role.permissions.find((item) => item.module === "Check-in / Check-out") ?? null);
     } catch (value) {
       setPermission(null);
-      setError(
-        value instanceof Error ? value.message : "Unable to load role access.",
-      );
+      setError(value instanceof Error ? value.message : "Unable to load permissions.");
     } finally {
       setAccessLoading(false);
     }
   }, []);
-
   const loadData = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -133,13 +137,13 @@ export default function CheckinCheckout() {
     try {
       const [recordsResponse, assetsResponse, employeesResponse] =
         await Promise.all([
-          fetch(`${API_URL}/checkin-checkout`, { headers, cache: "no-store" }),
+          fetch(`${API_URL}/checkin-checkout`, { headers: requestHeaders(), cache: "no-store" }),
           fetch(`${API_URL}/checkin-checkout/options/assets`, {
-            headers,
+            headers: requestHeaders(),
             cache: "no-store",
           }),
           fetch(`${API_URL}/checkin-checkout/options/employees`, {
-            headers,
+            headers: requestHeaders(),
             cache: "no-store",
           }),
         ]);
@@ -175,7 +179,7 @@ export default function CheckinCheckout() {
     } finally {
       setLoading(false);
     }
-  }, [canView, headers, userId]);
+  }, [canView, requestHeaders, userId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -227,7 +231,7 @@ export default function CheckinCheckout() {
     try {
       const response = await fetch(`${API_URL}/checkin-checkout/checkout`, {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: requestHeaders(true),
         body: JSON.stringify({
           assetId: Number(form.assetId),
           employeeId: Number(form.employeeId),
@@ -269,7 +273,7 @@ export default function CheckinCheckout() {
         `${API_URL}/checkin-checkout/${row.id}/checkin`,
         {
           method: "PATCH",
-          headers: { ...headers, "Content-Type": "application/json" },
+          headers: requestHeaders(true),
           body: JSON.stringify({ notes: notes.trim() || null }),
         },
       );

@@ -94,6 +94,17 @@ function normalize(value: unknown): ReportData {
   };
 }
 
+function authHeaders(json = false): Record<string, string> {
+  const token = sessionStorage.getItem("assetManagementAccessToken");
+  const storedUserId = sessionStorage.getItem("assetManagementUserId");
+  return {
+    Accept: "application/json",
+    ...(json ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
+  };
+}
+
 export default function Reports() {
   const [data, setData] = useState<ReportData | null>(null);
   const [section, setSection] = useState<"" | Section>("");
@@ -112,7 +123,7 @@ export default function Reports() {
     if (!silent) setRefreshing(true);
     try {
       const response = await fetch(`${API_URL}/reports/summary`, {
-        headers: { Accept: "application/json", "X-User-Id": String(userId) },
+        headers: authHeaders(),
         cache: "no-store",
       });
       const body = await response.json().catch(() => null);

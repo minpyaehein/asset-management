@@ -19,6 +19,17 @@ const getId = () =>
       sessionStorage.getItem("stockwiseUserId") ??
       0,
   );
+function authHeaders(json = false): Record<string, string> {
+  const token = sessionStorage.getItem("assetManagementAccessToken");
+  const storedUserId = sessionStorage.getItem("assetManagementUserId");
+  return {
+    Accept: "application/json",
+    ...(json ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
+  };
+}
+
 export default function Notifications() {
   const [rows, setRows] = useState<Notice[]>([]),
     [filter, setFilter] = useState<"All" | "Unread" | "Read">("All"),
@@ -34,7 +45,7 @@ export default function Notifications() {
     }
     try {
       const r = await fetch(`${API}/notifications`, {
-        headers: { "X-User-Id": String(id) },
+        headers: authHeaders(),
         cache: "no-store",
       });
       const b = await r.json().catch(() => null);
@@ -54,7 +65,7 @@ export default function Notifications() {
     try {
       const r = await fetch(`${API}${path}`, {
         method: "PATCH",
-        headers: { "X-User-Id": String(getId()) },
+        headers: authHeaders(),
       });
       if (!r.ok) {
         const b = await r.json().catch(() => null);

@@ -86,42 +86,88 @@ export default function UserManagement() {
     canEdit = permission?.canEdit === true,
     canDeactivate = permission?.canDeactivate === true,
     canExport = permission?.canExport === true;
-  const headers = useCallback(
-    (json = false) => ({
+  const headers = useCallback((json = false): Record<string, string> => {
+    const token = sessionStorage.getItem("assetManagementAccessToken");
+    return {
       Accept: "application/json",
       ...(json ? { "Content-Type": "application/json" } : {}),
-      ...(currentUserId ? { "X-User-Id": String(currentUserId) } : {}),
-    }),
-    [currentUserId],
-  );
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  }, []);
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
-    const id = sessionId();
-    if (!id) {
-      setError("Your login session is incomplete.");
-      setAccessLoading(false);
-      return;
-    }
+    setError("");
+
     try {
-      const ur = await fetch(`${API_URL}/users/${id}`, { cache: "no-store" }),
-        u = await ur.json();
-      if (!ur.ok) throw new Error(u?.message);
-      const current = u as CurrentUser;
-      if (current.status !== "Active")
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+
+      if (!token) {
+        throw new Error("Your login session has expired. Sign in again.");
+      }
+
+      const requestHeaders = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers: requestHeaders,
+        cache: "no-store",
+      });
+
+      const userBody = await userResponse.json().catch(() => null);
+
+      if (!userResponse.ok) {
+        throw new Error(
+          userBody?.message ?? "Unable to load the current user.",
+        );
+      }
+
+      const currentUser = userBody as CurrentUser;
+
+      if (currentUser.status !== "Active") {
         throw new Error("Your account is inactive.");
-      const rr = await fetch(`${API_URL}/roles/${current.roleId}`, {
+      }
+
+      const roleResponse = await fetch(
+        `${API_URL}/roles/${currentUser.roleId}`,
+        {
+          headers: requestHeaders,
           cache: "no-store",
-        }),
-        r = await rr.json();
-      if (!rr.ok) throw new Error(r?.message);
-      const role = r as AssignedRole;
-      if (!role.isActive) throw new Error("Your assigned role is inactive.");
-      setCurrentUserId(id);
-      setPermission(
-        role.permissions.find((x) => x.module === "User Management") ?? null,
+        },
       );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load permission.");
+
+      const roleBody = await roleResponse.json().catch(() => null);
+
+      if (!roleResponse.ok) {
+        throw new Error(
+          roleBody?.message ?? "Unable to load the assigned role.",
+        );
+      }
+
+      const assignedRole = roleBody as AssignedRole;
+
+      if (!assignedRole.isActive) {
+        throw new Error("Your assigned role is inactive.");
+      }
+
+      const userManagementPermission =
+        assignedRole.permissions.find(
+          (permission) => permission.module === "User Management",
+        ) ?? null;
+
+      setCurrentUserId(currentUser.id);
+      setPermission(userManagementPermission);
+
+      sessionStorage.setItem("assetManagementUserId", String(currentUser.id));
+    } catch (value) {
+      setCurrentUserId(null);
+      setPermission(null);
+      setError(
+        value instanceof Error
+          ? value.message
+          : "Unable to load User Management permission.",
+      );
     } finally {
       setAccessLoading(false);
     }
@@ -311,7 +357,7 @@ export default function UserManagement() {
         .join("\n"),
       url = URL.createObjectURL(new Blob([csv], { type: "text/csv" })),
       a = document.createElement("a");
-    a.href = url;
+    a.href = url; 
     a.download = "users.csv";
     a.click();
     URL.revokeObjectURL(url);
@@ -325,20 +371,27 @@ export default function UserManagement() {
         </div>
       </main>
     );
-  if (!canView)
-    return (
-      <Master>
-        <section className="content">
-          <div className="user-denied">
-            <h1>Access denied</h1>
-            <p>
-              Your assigned role does not have View permission for User
-              Management.
+if (!canView) {
+  return (
+    <Master>
+      <section className="content">
+        <div className="user-denied">
+          <h1>Access denied</h1>
+          <p>
+            Your assigned role does not have View permission
+            for User Management.
+          </p>
+
+          {error && (
+            <p className="user-message user-error">
+              {error}
             </p>
-          </div>
-        </section>
-      </Master>
-    );
+          )}
+        </div>
+      </section>
+    </Master>
+  );
+}
   return (
     <Master>
       <section className="content user-page-wrap">

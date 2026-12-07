@@ -113,41 +113,36 @@ export default function AssetTransfer() {
 
   const access = useCallback(async () => {
     setAccessLoading(true);
-    const id = uid();
-    if (!id) {
-      setError("Your login session is incomplete.");
-      setAccessLoading(false);
-      return;
-    }
+    setError("");
     try {
-      const ur = await fetch(`${API}/users/${id}`, {
-          headers: headers(),
-          cache: "no-store",
-        }),
-        u = await ur.json();
-      if (!ur.ok) throw new Error(u?.message);
-      const user = u as User;
-      if (user.status !== "Active")
-        throw new Error("Your account is inactive.");
-      const rr = await fetch(`${API}/roles/${user.roleId}`, {
-          headers: headers(),
-          cache: "no-store",
-        }),
-        r = await rr.json();
-      if (!rr.ok) throw new Error(r?.message);
-      const role = r as Role;
-      if (!role.isActive) throw new Error("Your role is inactive.");
-      setUserId(id);
-      setPermission(
-        role.permissions.find((p) => p.module === "Asset Transfer") ?? null,
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load permission.");
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      if (!token) throw new Error("Your login session has expired. Sign in again.");
+      const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
+      const userResponse = await fetch(`${API}/users/me`, { headers, cache: "no-store" });
+      const userBody = await userResponse.json().catch(() => null);
+      if (userResponse.status === 401) {
+        sessionStorage.clear();
+        window.location.href = "/asset-management-system/login";
+        return;
+      }
+      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      const user = userBody as User;
+      if (user.status !== "Active") throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API}/roles/${user.roleId}`, { headers, cache: "no-store" });
+      const roleBody = await roleResponse.json().catch(() => null);
+      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      const role = roleBody as Role;
+      if (!role.isActive) throw new Error("Your assigned role is inactive.");
+      setUserId(user.id);
+      
+      setPermission(role.permissions.find((item) => item.module === "Asset Transfer") ?? null);
+    } catch (value) {
+      setPermission(null);
+      setError(value instanceof Error ? value.message : "Unable to load permissions.");
     } finally {
       setAccessLoading(false);
     }
-  }, [headers]);
-
+  }, []);
   const load = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -418,14 +413,14 @@ export default function AssetTransfer() {
                   <h2>{view.transferId}</h2>
                   <p>{view.assetTag || "No asset tag"}</p>
                 </div>
-                <button onClick={() => setView(null)}>×</button>
+                <button onClick={() => setView(null)}>�</button>
               </header>
               <div className="transfer-route">
                 <div>
                   <span>From</span>
                   <strong>{view.fromLocation || "Not provided"}</strong>
                 </div>
-                <b>→</b>
+                <b>?</b>
                 <div>
                   <span>To</span>
                   <strong>{view.toLocation || "Not provided"}</strong>
@@ -470,7 +465,7 @@ export default function AssetTransfer() {
                 <h2>{edit === null ? "Add New Transfer" : "Edit Transfer"}</h2>
                 <p>Enter asset, route, requester, date, and workflow.</p>
               </div>
-              <button onClick={close}>×</button>
+              <button onClick={close}>�</button>
             </div>
             <div className="panel-body">
               <form onSubmit={save}>
@@ -615,11 +610,11 @@ export default function AssetTransfer() {
                       <td>
                         <strong>{r.transferId}</strong>
                       </td>
-                      <td>{r.assetTag || "—"}</td>
-                      <td>{r.fromLocation || "—"}</td>
-                      <td>{r.toLocation || "—"}</td>
-                      <td>{r.requestedBy || "—"}</td>
-                      <td>{r.date || "—"}</td>
+                      <td>{r.assetTag || "�"}</td>
+                      <td>{r.fromLocation || "�"}</td>
+                      <td>{r.toLocation || "�"}</td>
+                      <td>{r.requestedBy || "�"}</td>
+                      <td>{r.date || "�"}</td>
                       <td>
                         <span
                           className={`transfer-workflow ${r.status.toLowerCase()}`}

@@ -277,8 +277,13 @@ export default function Master({ children }: MasterProps) {
     }
 
     try {
-      const userResponse = await fetch(`${API_URL}/users/${userId}`, {
-        headers: { Accept: "application/json" },
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      const authHeaders = {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers: authHeaders,
         cache: "no-store",
       });
       const userBody = await userResponse.json().catch(() => null);
@@ -292,7 +297,7 @@ export default function Master({ children }: MasterProps) {
       }
 
       const roleResponse = await fetch(`${API_URL}/roles/${currentUser.roleId}`, {
-        headers: { Accept: "application/json" },
+        headers: authHeaders,
         cache: "no-store",
       });
       const roleBody = await roleResponse.json().catch(() => null);
