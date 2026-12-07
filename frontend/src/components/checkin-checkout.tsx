@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   type FormEvent,
@@ -87,12 +87,11 @@ export default function CheckinCheckout() {
     canExport = permission?.canExport === true;
   const requestHeaders = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
-    const storedUserId = sessionStorage.getItem("assetManagementUserId");
-    return {
+return {
       Accept: "application/json",
       ...(json ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
+
     };
   }, []);
   const loadAccess = useCallback(async () => {
@@ -420,7 +419,7 @@ export default function CheckinCheckout() {
                       <option value="">Select asset</option>
                       {assets.map((asset) => (
                         <option key={asset.id} value={asset.id}>
-                          {asset.assetTag} ·{" "}
+                          {asset.assetTag} Â·{" "}
                           {[asset.brand, asset.model]
                             .filter(Boolean)
                             .join(" ") || "Asset"}
@@ -443,7 +442,7 @@ export default function CheckinCheckout() {
                       <option value="">Select employee</option>
                       {employees.map((employee) => (
                         <option key={employee.id} value={employee.id}>
-                          {employee.staffCode} · {employee.fullName}
+                          {employee.staffCode} Â· {employee.fullName}
                         </option>
                       ))}
                     </select>
@@ -529,13 +528,13 @@ export default function CheckinCheckout() {
                         <strong>{row.assetTag}</strong>
                       </td>
                       <td>
-                        {row.employeeStaffCode} · {row.employeeName}
+                        {row.employeeStaffCode} Â· {row.employeeName}
                       </td>
                       <td>{new Date(row.issuedAt).toLocaleString()}</td>
                       <td>
                         {row.returnedAt
                           ? new Date(row.returnedAt).toLocaleString()
-                          : "—"}
+                          : "â€”"}
                       </td>
                       <td>
                         {[
@@ -543,7 +542,7 @@ export default function CheckinCheckout() {
                           row.returnNotes ? `Return: ${row.returnNotes}` : "",
                         ]
                           .filter(Boolean)
-                          .join(" | ") || "—"}
+                          .join(" | ") || "â€”"}
                       </td>
                       <td>
                         <span
@@ -619,3 +618,4 @@ export default function CheckinCheckout() {
     </Master>
   );
 }
+
