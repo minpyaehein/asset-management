@@ -1,31 +1,59 @@
-import { Body, Controller, Get, Headers, Param, ParseIntPipe, Patch, Post } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  UseGuards,
+} from "@nestjs/common";
+import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import type { AuthenticatedUser } from "../auth/jwt.strategy";
 import { CreateRoleDto } from "./dto/create-role.dto";
 import { UpdateRoleStatusDto } from "./dto/update-role-status.dto";
 import { UpdateRoleDto } from "./dto/update-role.dto";
 import { RolesService } from "./roles.service";
 
 @Controller("roles")
+@UseGuards(JwtAuthGuard)
 export class RolesController {
   constructor(private readonly rolesService: RolesService) {}
 
   @Get()
-  findAll() { return this.rolesService.findAll(); }
+  findAll() {
+    return this.rolesService.findAll();
+  }
 
   @Get(":id")
-  findOne(@Param("id", ParseIntPipe) id: number) { return this.rolesService.findOne(id); }
+  findOne(@Param("id", ParseIntPipe) id: number) {
+    return this.rolesService.findOne(id);
+  }
 
   @Post()
-  create(@Body() dto: CreateRoleDto, @Headers("x-user-id") _userId?: string) {
-    return this.rolesService.create(dto, Number(_userId) || null);
+  create(
+    @Body() dto: CreateRoleDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.rolesService.create(dto, user.id);
   }
 
   @Patch(":id")
-  update(@Param("id", ParseIntPipe) id: number, @Body() dto: UpdateRoleDto, @Headers("x-user-id") _userId?: string) {
-    return this.rolesService.update(id, dto, Number(_userId) || null);
+  update(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpdateRoleDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.rolesService.update(id, dto, user.id);
   }
 
   @Patch(":id/status")
-  updateStatus(@Param("id", ParseIntPipe) id: number, @Body() dto: UpdateRoleStatusDto, @Headers("x-user-id") _userId?: string) {
-    return this.rolesService.updateStatus(id, dto.isActive, Number(_userId) || null);
+  updateStatus(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpdateRoleStatusDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.rolesService.updateStatus(id, dto.isActive, user.id);
   }
 }

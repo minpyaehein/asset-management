@@ -10,7 +10,7 @@ import { RolePermission } from "./entities/role-permission.entity";
 
 const MODULES = [
   "Dashboard", "Assets & Hardware", "Employees", "Check-in / Check-out",
-  "Software & Warranty", "Service Desk", "Asset Transfer", "Acknowledgement",
+  "Software & Warranty", "Asset Transfer", "Acknowledgement",
   "Asset Disposal", "Maintenance Center", "Reports & Analytics", "Notifications",
   "Audit Logs", "User Management", "Role Management",
 ] as const;
@@ -98,3 +98,4 @@ export class RolesService {
     if (await query.getOne()) throw new ConflictException("A role with this name already exists.");
   }
 }
+
