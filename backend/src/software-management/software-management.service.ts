@@ -35,6 +35,9 @@ export class SoftwareManagementService {
     ipAddress: string | null,
   ): Promise<SoftwareManagementRecord> {
     this.validate(type, dto);
+    if (type === SoftwareRecordType.INSTALLATION) {
+      await this.validateInstallationLicense(dto);
+    }
 
     try {
       const saved = await this.repository.save(
@@ -44,6 +47,7 @@ export class SoftwareManagementService {
           vendor: this.text(dto.vendor),
           licenseKey: this.text(dto.licenseKey),
           seats: dto.seats ?? null,
+          purchasedDate: dto.purchasedDate ?? null,
           expiry: dto.expiry ?? null,
           assetTag: this.text(dto.assetTag),
           license: this.text(dto.license),
@@ -89,6 +93,10 @@ export class SoftwareManagementService {
       licenseKey:
         dto.licenseKey === undefined ? existing.licenseKey : dto.licenseKey,
       seats: dto.seats === undefined ? existing.seats : dto.seats,
+      purchasedDate:
+        dto.purchasedDate === undefined
+          ? existing.purchasedDate
+          : dto.purchasedDate,
       expiry: dto.expiry === undefined ? existing.expiry : dto.expiry,
       assetTag: dto.assetTag === undefined ? existing.assetTag : dto.assetTag,
       license: dto.license === undefined ? existing.license : dto.license,
@@ -106,6 +114,9 @@ export class SoftwareManagementService {
     };
 
     this.validate(type, merged);
+    if (type === SoftwareRecordType.INSTALLATION) {
+      await this.validateInstallationLicense(merged, id);
+    }
 
     try {
       await this.repository.update(id, {
@@ -117,6 +128,9 @@ export class SoftwareManagementService {
           ? { licenseKey: this.text(dto.licenseKey) }
           : {}),
         ...(dto.seats !== undefined ? { seats: dto.seats ?? null } : {}),
+        ...(dto.purchasedDate !== undefined
+          ? { purchasedDate: dto.purchasedDate ?? null }
+          : {}),
         ...(dto.expiry !== undefined ? { expiry: dto.expiry ?? null } : {}),
         ...(dto.assetTag !== undefined
           ? { assetTag: this.text(dto.assetTag) }
@@ -200,6 +214,68 @@ export class SoftwareManagementService {
     return record;
   }
 
+  private async validateInstallationLicense(
+    dto: Partial<CreateSoftwareRecordDto>,
+    excludedInstallationId?: number,
+  ): Promise<void> {
+    const product = this.text(dto.license);
+    if (!product) return;
+
+    const license = await this.repository.findOne({
+      where: {
+        recordType: SoftwareRecordType.LICENSE,
+        product,
+        isActive: true,
+      },
+    });
+
+    if (!license) {
+      throw new BadRequestException(
+        "The selected software license is unavailable or inactive.",
+      );
+    }
+
+    if (
+      dto.installedDate &&
+      license.expiry &&
+      dto.installedDate > license.expiry
+    ) {
+      throw new BadRequestException(
+        `Installed date must be on or before ${license.expiry}.`,
+      );
+    }
+
+    // NULL purchased seats means unlimited installations.
+    if (license.seats === null || license.seats === undefined) return;
+
+    if (!Number.isInteger(license.seats) || license.seats <= 0) {
+      throw new BadRequestException(
+        `${product} has an invalid purchased seat limit.`,
+      );
+    }
+
+    const query = this.repository
+      .createQueryBuilder("installation")
+      .where("installation.recordType = :recordType", {
+        recordType: SoftwareRecordType.INSTALLATION,
+      })
+      .andWhere("installation.isActive = :isActive", { isActive: true })
+      .andWhere("TRIM(installation.license) = :product", { product });
+
+    if (excludedInstallationId !== undefined) {
+      query.andWhere("installation.id != :excludedInstallationId", {
+        excludedInstallationId,
+      });
+    }
+
+    const usedSeats = await query.getCount();
+    if (usedSeats >= license.seats) {
+      throw new BadRequestException(
+        `${product} has reached its seat limit (${usedSeats}/${license.seats}).`,
+      );
+    }
+  }
+
   private validate(
     type: SoftwareRecordType,
     dto: Partial<CreateSoftwareRecordDto>,
@@ -208,13 +284,11 @@ export class SoftwareManagementService {
       if (
         !this.text(dto.product) ||
         !this.text(dto.vendor) ||
-        !this.text(dto.licenseKey) ||
-        dto.seats === null ||
-        dto.seats === undefined ||
+        !dto.purchasedDate ||
         !dto.expiry
       ) {
         throw new BadRequestException(
-          "Product, vendor, license key, seats, and expiry date are required.",
+          "Product, vendor, purchased date, and license end date are required.",
         );
       }
     }
@@ -285,3 +359,4 @@ export class SoftwareManagementService {
     throw error;
   }
 }
+

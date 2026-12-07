@@ -9,7 +9,7 @@ import {
 } from "react";
 import Master from "./master";
 
-type Tab = "licenses" | "installations" | "warranty";
+type Tab = "licenses" | "installations";
 type Permission = {
   module: string;
   access: "Own Only" | "Assigned" | "All";
@@ -69,14 +69,15 @@ const config: Record<
 > = {
   licenses: {
     title: "Software Licenses",
-    intro: "Manage license keys, purchased seats, and expiry dates.",
+    intro: "Manage license keys, purchased seats, purchase dates, and license end dates.",
     endpoint: "licenses",
     fields: [
       { key: "product", label: "Product" },
       { key: "vendor", label: "Vendor" },
-      { key: "licenseKey", label: "License Key" },
-      { key: "seats", label: "Purchased Seats", type: "number" },
-      { key: "expiry", label: "Expiry Date", type: "date" },
+      { key: "licenseKey", label: "License Key", optional: true },
+      { key: "seats", label: "Purchased Seats", type: "number", optional: true },
+      { key: "purchasedDate", label: "Purchased Date", type: "date" },
+      { key: "expiry", label: "License End Date", type: "date" },
       { key: "notes", label: "Notes", optional: true },
     ],
   },
@@ -92,25 +93,7 @@ const config: Record<
       { key: "notes", label: "Notes", optional: true },
     ],
   },
-  warranty: {
-    title: "Warranty & Expiry",
-    intro: "Track asset warranty and agreement expiry status.",
-    endpoint: "warranties",
-    fields: [
-      { key: "assetTag", label: "Asset Tag", type: "asset-select" },
-      { key: "product", label: "Product / Agreement" },
-      { key: "vendor", label: "Vendor" },
-      { key: "reference", label: "Reference" },
-      { key: "expiry", label: "Warranty / Expiry Date", type: "date" },
-      { key: "owner", label: "Owner", optional: true },
-      {
-        key: "status",
-        label: "Status",
-        type: "select",
-        options: ["Expiring Soon", "Expired"],
-      },
-    ],
-  },
+
 };
 
 function sessionUserId() {
@@ -121,14 +104,9 @@ function sessionUserId() {
   );
   return Number.isFinite(value) && value > 0 ? value : null;
 }
-function recordStatus(row: Row, currentTab: Tab) {
-  if (currentTab === "warranty") {
-    return String(row.status ?? "");
-  }
-
+function recordStatus(row: Row) {
   return row.isActive ? "Active" : "Inactive";
 }
-
 function readRows(body: unknown): Row[] {
   if (Array.isArray(body)) return body as Row[];
   if (body && typeof body === "object") {
@@ -147,13 +125,13 @@ export default function SoftwareManagement() {
   const [rows, setRows] = useState<Record<Tab, Row[]>>({
     licenses: [],
     installations: [],
-    warranty: [],
   });
   const [assets, setAssets] = useState<AssetResponse[]>([]);
   const [assetsLoading, setAssetsLoading] = useState(false);
   const [licenseProducts, setLicenseProducts] = useState<Row[]>([]);
   const [licensesLoading, setLicensesLoading] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [formOpen, setFormOpen] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<number | null>(null);
   const [viewingRow, setViewingRow] = useState<Row | null>(null);
@@ -175,14 +153,17 @@ export default function SoftwareManagement() {
   const canExport = permission?.canExport === true;
 
   const headers = useCallback(
-    (json = false): Record<string, string> => ({
-      Accept: "application/json",
-      ...(json ? { "Content-Type": "application/json" } : {}),
-      ...(userId ? { "X-User-Id": String(userId) } : {}),
-    }),
+    (json = false): Record<string, string> => {
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      return {
+        Accept: "application/json",
+        ...(json ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(userId ? { "X-User-Id": String(userId) } : {}),
+      };
+    },
     [userId],
   );
-
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
@@ -345,7 +326,7 @@ export default function SoftwareManagement() {
     if (
       !accessLoading &&
       canView &&
-      (tab === "installations" || tab === "warranty")
+      tab === "installations"
     )
       // eslint-disable-next-line react-hooks/set-state-in-effect
       void loadAssets();
@@ -394,15 +375,14 @@ export default function SoftwareManagement() {
       const matchesSearch =
         !term ||
         Object.values(row).map(String).join(" ").toLowerCase().includes(term);
-      return matchesSearch && (!filter || recordStatus(row, tab) === filter);
+      return matchesSearch && (!filter || recordStatus(row) === filter);
     });
   }, [filter, rows, search, tab]);
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = visibleRows.slice(pageStart, pageStart + PAGE_SIZE);
-  const filterOptions =
-    tab === "warranty" ? ["Expiring Soon", "Expired"] : ["Active", "Inactive"];
+  const filterOptions = ["Active", "Inactive"];
   function updateField(key: string, value: string) {
     setForm((old) => ({ ...old, [key]: value }));
     setFieldErrors((old) => {
@@ -412,7 +392,7 @@ export default function SoftwareManagement() {
       return next;
     });
   }
-  function resetForm(targetTab: Tab = tab) {
+  function resetForm(targetTab: Tab = tab, close = false) {
     setForm(
       targetTab === "installations" && currentUserName
         ? { installedBy: currentUserName }
@@ -420,12 +400,13 @@ export default function SoftwareManagement() {
     );
     setFieldErrors({});
     setEditingId(null);
+    if (close) setFormOpen(false);
   }
   function changeTab(next: Tab) {
     setTab(next);
     setFilter("");
     setSearch("");
-    resetForm(next);
+    resetForm(next, true);
     setViewingRow(null);
   }
   function editRow(row: Row) {
@@ -437,6 +418,7 @@ export default function SoftwareManagement() {
     setForm(next);
     setFieldErrors({});
     setEditingId(row.id);
+    setFormOpen(true);
     setViewingRow(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -465,16 +447,21 @@ export default function SoftwareManagement() {
         validationErrors.license =
           "Select a valid active software license product.";
       if (license) {
-        const seats = Number(license.seats ?? 0);
+        const rawSeats = license.seats;
+        const hasSeatLimit =
+          rawSeats !== null &&
+          rawSeats !== undefined &&
+          String(rawSeats).trim() !== "";
+        const seats = hasSeatLimit ? Number(rawSeats) : null;
         const used = rows.installations.filter(
           (item) =>
             item.isActive !== false &&
             item.id !== editingId &&
             String(item.license ?? "").trim() === product,
         ).length;
-        if (!Number.isFinite(seats) || seats <= 0)
-          validationErrors.license = `${product} has no available purchased seats.`;
-        else if (used >= seats)
+        if (hasSeatLimit && (!Number.isFinite(seats) || Number(seats) <= 0))
+          validationErrors.license = `${product} has an invalid purchased seat limit.`;
+        else if (hasSeatLimit && used >= Number(seats))
           validationErrors.license = `${product} has reached its seat limit (${used}/${seats}).`;
         const expiry = String(license.expiry ?? "").trim();
         if (expiry && installedDate && installedDate > expiry)
@@ -521,7 +508,7 @@ export default function SoftwareManagement() {
           ? "Record created successfully."
           : "Record updated successfully.",
       );
-      resetForm();
+      resetForm(tab, true);
       await loadRows();
     } catch (value) {
       setError(
@@ -626,16 +613,29 @@ export default function SoftwareManagement() {
         <header className="software-hero">
           <div>
             <div className="eyebrow">Software workspace</div>
-            <h1>Software &amp; Warranty</h1>
-            <p>
-              Manage software licenses, installations, and warranty expirations.
-            </p>
+            <h1>Software Management</h1>
+            <p>Manage software licenses and installations.</p>
           </div>
-          {canExport && (
-            <button className="btn" type="button" onClick={exportCsv}>
-              Export Current Tab
-            </button>
-          )}
+          <div className="software-hero-actions">
+            {canExport && (
+              <button className="btn" type="button" onClick={exportCsv}>
+                Export Current Tab
+              </button>
+            )}
+            {canAdd && (
+              <button
+                className="btn primary"
+                type="button"
+                onClick={() => {
+                  resetForm(tab);
+                  setFormOpen(true);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                Create
+              </button>
+            )}
+          </div>
         </header>
         {error && <div className="software-message error">{error}</div>}
         {success && <div className="software-message success">{success}</div>}
@@ -655,11 +655,7 @@ export default function SoftwareManagement() {
           <article>
             <span>Workspace</span>
             <strong>
-              {tab === "licenses"
-                ? "Licenses"
-                : tab === "installations"
-                  ? "Installs"
-                  : "Warranty"}
+              {tab === "licenses" ? "Licenses" : "Installs"}
             </strong>
           </article>
         </div>
@@ -746,7 +742,7 @@ export default function SoftwareManagement() {
           ))}
         </div>
 
-        {(canAdd || (canEdit && editingId !== null)) && (
+        {formOpen && (canAdd || (canEdit && editingId !== null)) && (
           <section className="panel">
             <div className="panel-head">
               <h2>
@@ -822,25 +818,41 @@ export default function SoftwareManagement() {
                             </option>
                             {availableLicenseProducts.map((license) => {
                               const product = String(license.product ?? "");
-                              const seats = Number(license.seats ?? 0);
+                              const rawSeats = license.seats;
+                              const isUnlimited =
+                                rawSeats === null ||
+                                rawSeats === undefined ||
+                                String(rawSeats).trim() === "";
+                              const seatLimit = isUnlimited
+                                ? null
+                                : Number(rawSeats);
                               const used = rows.installations.filter(
                                 (item) =>
                                   item.isActive !== false &&
                                   item.id !== editingId &&
                                   String(item.license ?? "").trim() === product,
                               ).length;
-                              const remaining = Math.max(0, seats - used);
+                              const hasAvailableSeats =
+                                isUnlimited ||
+                                (Number.isInteger(seatLimit) &&
+                                  Number(seatLimit) > used);
+                              const remaining = isUnlimited
+                                ? null
+                                : Math.max(0, Number(seatLimit) - used);
+
                               return (
                                 <option
                                   key={license.id}
                                   value={product}
-                                  disabled={remaining === 0}
+                                  disabled={!hasAvailableSeats}
                                 >
                                   {product}
                                   {license.vendor
                                     ? ` - ${String(license.vendor)}`
                                     : ""}
-                                  {` (${remaining}/${seats} seats available)`}
+                                  {isUnlimited
+                                    ? " (Unlimited)"
+                                    : ` (${remaining}/${seatLimit} seats available)`}
                                 </option>
                               );
                             })}
@@ -888,9 +900,9 @@ export default function SoftwareManagement() {
                   <button
                     className="btn"
                     type="button"
-                    onClick={() => resetForm()}
+                    onClick={() => resetForm(tab, true)}
                   >
-                    Clear
+                    Cancel
                   </button>
                   <button
                     className="btn primary"
@@ -987,6 +999,10 @@ export default function SoftwareManagement() {
                             >
                               {String(row[field.key] ?? "Inactive")}
                             </span>
+                          ) : field.key === "seats" ? (
+                            row.seats === null || row.seats === undefined || String(row.seats).trim() === ""
+                              ? "Unlimited"
+                              : String(row.seats)
                           ) : (
                             String(row[field.key] ?? "") || "—"
                           )}
@@ -1097,3 +1113,4 @@ export default function SoftwareManagement() {
     </Master>
   );
 }
+
