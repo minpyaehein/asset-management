@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   type FormEvent,
@@ -109,12 +109,10 @@ export default function AssetDisposal() {
 
   const authHeaders = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
-    const storedUserId = sessionStorage.getItem("assetManagementUserId");
     return {
       Accept: "application/json",
       ...(json ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
     };
   }, []);
   const loadAccess = useCallback(async () => {
@@ -159,10 +157,7 @@ export default function AssetDisposal() {
     setError("");
 
     try {
-      const headers = {
-        Accept: "application/json",
-        "X-User-Id": String(userId),
-      };
+      const headers = authHeaders();
 
       const [recordsResponse, assetsResponse] = await Promise.all([
         fetch(`${API_URL}/asset-disposals`, { headers, cache: "no-store" }),

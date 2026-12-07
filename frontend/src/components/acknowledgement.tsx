@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   type FormEvent,
@@ -121,12 +121,10 @@ export default function Acknowledgement() {
 
   const authHeaders = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
-    const storedUserId = sessionStorage.getItem("assetManagementUserId");
     return {
       Accept: "application/json",
       ...(json ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
     };
   }, []);
   const loadAccess = useCallback(async () => {
@@ -171,10 +169,7 @@ export default function Acknowledgement() {
     setError("");
 
     try {
-      const headers = {
-        Accept: "application/json",
-        "X-User-Id": String(userId),
-      };
+      const headers = authHeaders();
 
       const [recordsResponse, assetsResponse, employeesResponse] =
         await Promise.all([
