@@ -111,7 +111,7 @@ const navigationGroups: NavigationGroup[] = [
     caption: "Software",
     items: [
       {
-        label: "Software & Warranty",
+        label: "Software Management",
         href: "/software-management",
         icon: "▤",
         module: "Software & Warranty",
@@ -592,3 +592,4 @@ export default function Master({ children }: MasterProps) {
     </div>
   );
 }
+

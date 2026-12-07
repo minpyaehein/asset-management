@@ -8,7 +8,6 @@ import { AssetsModule } from './assets/assets.module';
 import { EmployeesModule } from './employees/employees.module';
 import { CheckinCheckoutModule } from './checkin-checkout/checkin-checkout.module';
 import { SoftwareManagementModule } from './software-management/software-management.module';
-import { ServiceDeskModule } from './service-desk/service-desk.module';
 import { AssetTransferModule } from './asset-transfer/asset-transfer.module';
 import { AcknowledgementsModule } from './acknowledgements/acknowledgements.module';
 import { AssetDisposalsModule } from './asset-disposals/asset-disposals.module';
@@ -52,7 +51,6 @@ import {
     EmployeesModule,
     CheckinCheckoutModule,
     SoftwareManagementModule,
-    ServiceDeskModule,
     AssetTransferModule,
     AcknowledgementsModule,
     AssetDisposalsModule,
@@ -65,3 +63,4 @@ import {
   ],
 })
 export class AppModule {}
+

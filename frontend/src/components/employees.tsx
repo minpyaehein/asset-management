@@ -113,14 +113,17 @@ export default function Employees() {
   const canExport = permission?.canExport === true;
 
   const headers = useCallback(
-    (json = false): Record<string, string> => ({
-      Accept: "application/json",
-      ...(json ? { "Content-Type": "application/json" } : {}),
-      ...(userId ? { "X-User-Id": String(userId) } : {}),
-    }),
+    (json = false): Record<string, string> => {
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      return {
+        Accept: "application/json",
+        ...(json ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(userId ? { "X-User-Id": String(userId) } : {}),
+      };
+    },
     [userId],
   );
-
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");

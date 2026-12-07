@@ -379,3 +379,11 @@
   color: #475569;
   border: 1px solid #cbd5e1;
 }
+
+
+
+.software-hero-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+@media (max-width: 650px) {
+  .software-hero-actions { width: 100%; }
+  .software-hero-actions .btn { flex: 1; }
+}

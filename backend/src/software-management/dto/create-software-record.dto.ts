@@ -44,6 +44,10 @@ export class CreateSoftwareRecordDto {
   @IsOptional()
   @Transform(emptyToNull)
   @IsDateString()
+  purchasedDate?: string | null;
+  @IsOptional()
+  @Transform(emptyToNull)
+  @IsDateString()
   expiry?: string | null;
 
   @IsOptional()
@@ -92,3 +96,4 @@ export class CreateSoftwareRecordDto {
   @MaxLength(1000)
   notes?: string | null;
 }
+

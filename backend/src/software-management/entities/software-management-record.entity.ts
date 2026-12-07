@@ -26,6 +26,8 @@ export class SoftwareManagementRecord {
 
   @Column({ type: "int", nullable: true })
   seats!: number | null;
+  @Column({ name: "purchased_date", type: "date", nullable: true })
+  purchasedDate!: string | null;
 
   @Column({ type: "date", nullable: true })
   expiry!: string | null;

@@ -176,12 +176,15 @@ export default function Assets() {
   const canExport = permission?.canExport === true;
 
   const requestHeaders = useCallback(
-    (json = false): Record<string, string> => ({
-      Accept: "application/json",
-      ...(json ? { "Content-Type": "application/json" } : {}),
-      ...(userId ? { "X-User-Id": String(userId) } : {}),
-    }),
-    [userId],
+    (json = false): Record<string, string> => {
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      return {
+        Accept: "application/json",
+        ...(json ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+    },
+    [],
   );
 
   const loadAccess = useCallback(async () => {
@@ -214,7 +217,7 @@ export default function Assets() {
       const roleResponse = await fetch(
         `${API_URL}/roles/${currentUser.roleId}`,
         {
-          headers: { Accept: "application/json" },
+          headers: requestHeaders(),
           cache: "no-store",
         },
       );
