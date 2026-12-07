@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import {
   type FormEvent,
   useCallback,
@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import Master from "./master";
+
 type TransferStatus = "Pending" | "Approved" | "Completed" | "Rejected";
 type Permission = {
   module: string;
@@ -53,9 +54,11 @@ type Role = {
   isActive: boolean;
   permissions: Permission[];
 };
+
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001",
   SIZE = 10,
   statuses: TransferStatus[] = ["Pending", "Approved", "Completed", "Rejected"];
+
 const empty = (): Form => ({
   assetTag: "",
   fromLocation: "",
@@ -64,6 +67,7 @@ const empty = (): Form => ({
   date: new Date().toISOString().slice(0, 10),
   status: "Pending",
 });
+
 const uid = () => {
   const n = Number(
     sessionStorage.getItem("assetManagementUserId") ??
@@ -72,6 +76,7 @@ const uid = () => {
   );
   return n > 0 ? n : null;
 };
+
 export default function AssetTransfer() {
   const [userId, setUserId] = useState<number | null>(null),
     [permission, setPermission] = useState<Permission | null>(null),
@@ -90,19 +95,29 @@ export default function AssetTransfer() {
     [updating, setUpdating] = useState<number | null>(null),
     [error, setError] = useState(""),
     [success, setSuccess] = useState("");
+
   const canView = permission?.canView === true,
     canAdd = permission?.canAdd === true,
     canEdit = permission?.canEdit === true,
     canDeactivate = permission?.canDeactivate === true,
     canExport = permission?.canExport === true;
-  const headers = useCallback(
-    (json = false) => ({
+
+  const headers = useCallback((json = false): Record<string, string> => {
+    const token = sessionStorage.getItem("assetManagementAccessToken");
+
+    const storedUserId = sessionStorage.getItem("assetManagementUserId");
+
+    return {
       Accept: "application/json",
+
       ...(json ? { "Content-Type": "application/json" } : {}),
-      ...(userId ? { "X-User-Id": String(userId) } : {}),
-    }),
-    [userId],
-  );
+
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+
+      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
+    };
+  }, []);
+
   const access = useCallback(async () => {
     setAccessLoading(true);
     const id = uid();
@@ -112,13 +127,17 @@ export default function AssetTransfer() {
       return;
     }
     try {
-      const ur = await fetch(`${API}/users/${id}`, { cache: "no-store" }),
+      const ur = await fetch(`${API}/users/${id}`, {
+          headers: headers(),
+          cache: "no-store",
+        }),
         u = await ur.json();
       if (!ur.ok) throw new Error(u?.message);
       const user = u as User;
       if (user.status !== "Active")
         throw new Error("Your account is inactive.");
       const rr = await fetch(`${API}/roles/${user.roleId}`, {
+          headers: headers(),
           cache: "no-store",
         }),
         r = await rr.json();
@@ -134,7 +153,8 @@ export default function AssetTransfer() {
     } finally {
       setAccessLoading(false);
     }
-  }, []);
+  }, [headers]);
+
   const load = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -149,6 +169,7 @@ export default function AssetTransfer() {
         b = await r.json().catch(() => null);
       if (!r.ok) throw new Error(b?.message);
       setRows(Array.isArray(b) ? b : []);
+
       const assetResponse = await fetch(`${API}/assets`, {
         headers: headers(),
         cache: "no-store",
@@ -163,16 +184,20 @@ export default function AssetTransfer() {
       setLoading(false);
     }
   }, [canView, headers, userId]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void access();
   }, [access]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void load();
   }, [accessLoading, canView, load]);
+
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setPage(1), [search, filter]);
+
   const visible = useMemo(() => {
     const q = search.toLowerCase().trim();
     return rows.filter(
@@ -181,27 +206,32 @@ export default function AssetTransfer() {
         (!filter || r.status === filter),
     );
   }, [rows, search, filter]);
+
   const stats = {
     total: rows.length,
     pending: rows.filter((r) => r.status === "Pending").length,
     approved: rows.filter((r) => r.status === "Approved").length,
     completed: rows.filter((r) => r.status === "Completed").length,
   };
+
   const pages = Math.max(1, Math.ceil(visible.length / SIZE)),
     safe = Math.min(page, pages),
     start = (safe - 1) * SIZE,
     paged = visible.slice(start, start + SIZE);
+
   const close = () => {
     setForm(empty());
     setEdit(null);
     setOpen(false);
   };
+
   const create = () => {
     if (!canAdd) return setError("Add permission is required.");
     setForm(empty());
     setEdit(null);
     setOpen(true);
   };
+
   const editRow = (r: Transfer) => {
     setForm({
       assetTag: r.assetTag ?? "",
@@ -216,6 +246,7 @@ export default function AssetTransfer() {
     setOpen(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
   async function save(e: FormEvent) {
     e.preventDefault();
     const isNew = edit === null;
@@ -254,6 +285,7 @@ export default function AssetTransfer() {
       setSaving(false);
     }
   }
+
   async function active(r: Transfer) {
     const next = !r.isActive;
     if (
@@ -280,6 +312,7 @@ export default function AssetTransfer() {
       setUpdating(null);
     }
   }
+
   function csv() {
     const data = [
       [
@@ -315,6 +348,7 @@ export default function AssetTransfer() {
     a.click();
     URL.revokeObjectURL(url);
   }
+
   if (accessLoading)
     return (
       <main className="session-loading">
@@ -324,6 +358,7 @@ export default function AssetTransfer() {
         </div>
       </main>
     );
+
   if (!canView)
     return (
       <Master>
@@ -335,6 +370,7 @@ export default function AssetTransfer() {
         </section>
       </Master>
     );
+
   return (
     <Master>
       <section className="content transfer-page">
@@ -460,7 +496,8 @@ export default function AssetTransfer() {
                         <option key={asset.id} value={asset.assetTag}>
                           {asset.assetTag} | {asset.category}
                           {asset.brand ? ` | ${asset.brand}` : ""}
-                          {asset.model ? ` ${asset.model}` : ""} | {asset.status}
+                          {asset.model ? ` ${asset.model}` : ""} |{" "}
+                          {asset.status}
                         </option>
                       ))}
                     </select>
