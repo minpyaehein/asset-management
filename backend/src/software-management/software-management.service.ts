@@ -1,10 +1,11 @@
-import {
+﻿import {
   BadRequestException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { QueryFailedError, Repository } from "typeorm";
+import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { CreateSoftwareRecordDto } from "./dto/create-software-record.dto";
 import { UpdateSoftwareRecordDto } from "./dto/update-software-record.dto";
@@ -18,7 +19,8 @@ export class SoftwareManagementService {
   constructor(
     @InjectRepository(SoftwareManagementRecord)
     private readonly repository: Repository<SoftwareManagementRecord>,
-    private readonly auditLogs: AuditLogsService,
+    private readonly scope: AccessScopeService,
+      private readonly auditLogs: AuditLogsService,
   ) {}
 
   findAll(type: SoftwareRecordType): Promise<SoftwareManagementRecord[]> {
@@ -31,10 +33,11 @@ export class SoftwareManagementService {
   async create(
     type: SoftwareRecordType,
     dto: CreateSoftwareRecordDto,
-    actorId: number | null,
+    actorId: number,
     ipAddress: string | null,
   ): Promise<SoftwareManagementRecord> {
     this.validate(type, dto);
+      const assignedUserId=await this.scope.activeAssignee(dto.assignedUserId??actorId);
     if (type === SoftwareRecordType.INSTALLATION) {
       await this.validateInstallationLicense(dto);
     }
@@ -58,6 +61,7 @@ export class SoftwareManagementService {
           status: this.text(dto.status),
           notes: this.text(dto.notes),
           isActive: true,
+            createdByUserId: actorId, assignedUserId,
         }),
       );
 
@@ -82,10 +86,10 @@ export class SoftwareManagementService {
     type: SoftwareRecordType,
     id: number,
     dto: UpdateSoftwareRecordDto,
-    actorId: number | null,
+    actorId: number,
     ipAddress: string | null,
   ): Promise<SoftwareManagementRecord> {
-    const existing = await this.findOne(type, id);
+    const existing = await this.findOne(type, id, actorId);
     const before = { ...existing };
     const merged: CreateSoftwareRecordDto = {
       product: dto.product === undefined ? existing.product : dto.product,
@@ -119,7 +123,9 @@ export class SoftwareManagementService {
     }
 
     try {
-      await this.repository.update(id, {
+      const assigned=dto.assignedUserId===undefined?undefined:await this.scope.activeAssignee(dto.assignedUserId);
+        await this.repository.update(id, {
+          ...(assigned!==undefined?{assignedUserId:assigned}:{}),
         ...(dto.product !== undefined
           ? { product: this.text(dto.product) }
           : {}),
@@ -154,7 +160,7 @@ export class SoftwareManagementService {
         ...(dto.notes !== undefined ? { notes: this.text(dto.notes) } : {}),
       });
 
-      const updated = await this.findOne(type, id);
+      const updated = await this.findOne(type, id, actorId);
 
       await this.auditLogs.create({
         userId: actorId,
@@ -178,10 +184,10 @@ export class SoftwareManagementService {
     type: SoftwareRecordType,
     id: number,
     isActive: boolean,
-    actorId: number | null,
+    actorId: number,
     ipAddress: string | null,
   ): Promise<SoftwareManagementRecord> {
-    const record = await this.findOne(type, id);
+    const record = await this.findOne(type, id, actorId);
     const previous = record.isActive;
     record.isActive = isActive;
 
@@ -206,7 +212,7 @@ export class SoftwareManagementService {
     }
   }
 
-  private async findOne(type: SoftwareRecordType, id: number) {
+  private async findOne(type: SoftwareRecordType, id: number, userId: number) {
     const record = await this.repository.findOne({
       where: { id, recordType: type },
     });
@@ -359,4 +365,6 @@ export class SoftwareManagementService {
     throw error;
   }
 }
+
+
 

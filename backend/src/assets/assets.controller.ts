@@ -25,13 +25,13 @@ export class AssetsController {
   constructor(private readonly assetsService: AssetsService) {}
 
   @Get()
-  findAll() {
-    return this.assetsService.findAll();
+  findAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.assetsService.findAll(user.id);
   }
 
   @Get(":id")
-  findOne(@Param("id", ParseIntPipe) id: number) {
-    return this.assetsService.findOne(id);
+  findOne(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser) {
+    return this.assetsService.findOne(id, user.id);
   }
 
   @Post("bulk")
@@ -77,3 +77,4 @@ export class AssetsController {
     );
   }
 }
+

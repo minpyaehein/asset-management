@@ -95,5 +95,11 @@ export class CreateSoftwareRecordDto {
   @IsString()
   @MaxLength(1000)
   notes?: string | null;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  assignedUserId?: number | null;
+
 }
+
 

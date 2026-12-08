@@ -1,0 +1,11 @@
+BEGIN;
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS created_by_user_id integer NULL, ADD COLUMN IF NOT EXISTS assigned_user_id integer NULL;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS created_by_user_id integer NULL, ADD COLUMN IF NOT EXISTS assigned_user_id integer NULL;
+ALTER TABLE software_management_records ADD COLUMN IF NOT EXISTS created_by_user_id integer NULL, ADD COLUMN IF NOT EXISTS assigned_user_id integer NULL;
+UPDATE assets SET assigned_user_id=created_by_user_id WHERE assigned_user_id IS NULL;
+UPDATE employees SET assigned_user_id=created_by_user_id WHERE assigned_user_id IS NULL;
+UPDATE software_management_records SET assigned_user_id=created_by_user_id WHERE assigned_user_id IS NULL;
+CREATE INDEX IF NOT EXISTS idx_assets_scope ON assets(created_by_user_id,assigned_user_id);
+CREATE INDEX IF NOT EXISTS idx_employees_scope ON employees(created_by_user_id,assigned_user_id);
+CREATE INDEX IF NOT EXISTS idx_software_scope ON software_management_records(created_by_user_id,assigned_user_id);
+COMMIT;

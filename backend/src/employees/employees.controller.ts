@@ -24,13 +24,13 @@ export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
 
   @Get()
-  findAll() {
-    return this.employeesService.findAll();
+  findAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.employeesService.findAll(user.id);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.employeesService.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser) {
+    return this.employeesService.findOne(id, user.id);
   }
 
   @Post()
@@ -67,3 +67,4 @@ export class EmployeesController {
     );
   }
 }
+

@@ -1,9 +1,10 @@
-import { Transform } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
   IsEmail,
   IsEnum,
   IsNotEmpty,
   IsOptional,
+  IsInt,
   IsString,
   Matches,
   MaxLength,
@@ -58,4 +59,10 @@ export class CreateEmployeeDto {
 
   @IsEnum(EmployeeStatus)
   status!: EmployeeStatus;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  assignedUserId?: number | null;
+
 }
+

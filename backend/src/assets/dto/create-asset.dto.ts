@@ -1,10 +1,11 @@
-import { Transform } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
   IsDateString,
   IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsInt,
   IsString,
   MaxLength,
   Min,
@@ -78,4 +79,10 @@ export class CreateAssetDto {
   @IsString()
   @MaxLength(1000)
   notes?: string | null;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  assignedUserId?: number | null;
+
 }
+
