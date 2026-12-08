@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import AssignedUserSelect from "./assigned-user-select";
 import Master from "./master";
 
 type Tab = "planner" | "history";
@@ -28,6 +29,7 @@ type Role = {
 type User = { id: number; roleId: number; status: "Active" | "Inactive" };
 type Asset = { id: number; assetTag: string };
 type Row = {
+  assignedUserId: number | null;
   id: number;
   recordCode: string;
   tab: Tab;
@@ -43,6 +45,7 @@ type Row = {
   updatedAt: string;
 };
 type FormState = {
+  assignedUserId: string;
   recordCode: string;
   assetTag: string;
   type: string;
@@ -57,6 +60,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 
 const makeForm = (tab: Tab): FormState => ({
+  assignedUserId: "",
   recordCode: "",
   assetTag: "",
   type: tab === "planner" ? "Preventive" : "Repair",
@@ -249,6 +253,7 @@ export default function MaintenanceCenter() {
   function openEdit(row: Row) {
     if (!canEdit || !row.isActive) return;
     setForm({
+      assignedUserId: row.assignedUserId ? String(row.assignedUserId) : "",
       recordCode: row.recordCode,
       assetTag: row.assetTag,
       type: row.type,
@@ -292,6 +297,7 @@ export default function MaintenanceCenter() {
           method: creating ? "POST" : "PATCH",
           headers: authHeaders(true),
           body: JSON.stringify({
+            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
             recordCode: form.recordCode.trim(),
             tab,
             assetTag: form.assetTag,
@@ -588,6 +594,13 @@ export default function MaintenanceCenter() {
             <div className="panel-body">
               <form onSubmit={save}>
                 <div className="maintenance-form-grid">
+                  <AssignedUserSelect
+                    value={form.assignedUserId}
+                    onChange={(assignedUserId) =>
+                      setForm((current) => ({ ...current, assignedUserId }))
+                    }
+                    disabled={saving}
+                  />
                   <label>
                     {tab === "planner" ? "Plan ID" : "Record ID"}
                     <input

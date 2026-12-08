@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import AssignedUserSelect from "./assigned-user-select";
 import Master from "./master";
 
 type Status = "Pending" | "Acknowledged" | "Declined";
@@ -48,6 +49,7 @@ type EmployeeOption = {
 };
 
 type RecordItem = {
+  assignedUserId: number | null;
   id: number;
   reference: string;
   assetTag: string | null;
@@ -62,6 +64,7 @@ type RecordItem = {
 };
 
 type FormState = {
+  assignedUserId: string;
   reference: string;
   assetTag: string;
   employeeId: string;
@@ -75,6 +78,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 
 const emptyForm = (): FormState => ({
+  assignedUserId: "",
   reference: "",
   assetTag: "",
   employeeId: "",
@@ -264,6 +268,7 @@ export default function Acknowledgement() {
     if (!canEdit || !item.isActive) return;
 
     setForm({
+      assignedUserId: item.assignedUserId ? String(item.assignedUserId) : "",
       reference: item.reference,
       assetTag: item.assetTag ?? "",
       employeeId: item.employeeId ? String(item.employeeId) : "",
@@ -306,6 +311,7 @@ export default function Acknowledgement() {
           method: creating ? "POST" : "PATCH",
           headers: authHeaders(true),
           body: JSON.stringify({
+            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
             reference: form.reference.trim(),
             assetTag: form.assetTag || null,
             employeeId: form.employeeId ? Number(form.employeeId) : null,
@@ -565,6 +571,13 @@ export default function Acknowledgement() {
             <div className="panel-body">
               <form onSubmit={save}>
                 <div className="ack-form-grid">
+                  <AssignedUserSelect
+                    value={form.assignedUserId}
+                    onChange={(assignedUserId) =>
+                      setForm((current) => ({ ...current, assignedUserId }))
+                    }
+                    disabled={saving}
+                  />
                   <label>
                     Reference
                     <input

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import {
   type FormEvent,
   useCallback,
@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import AssignedUserSelect from "./assigned-user-select";
 import Master from "./master";
 
 type TransferStatus = "Pending" | "Approved" | "Completed" | "Rejected";
@@ -30,6 +31,7 @@ type Transfer = {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  assignedUserId: number | null;
 };
 type AssetOption = {
   id: number;
@@ -40,6 +42,7 @@ type AssetOption = {
   status: string;
 };
 type Form = {
+  assignedUserId: string;
   assetTag: string;
   fromLocation: string;
   toLocation: string;
@@ -60,6 +63,7 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001",
   statuses: TransferStatus[] = ["Pending", "Approved", "Completed", "Rejected"];
 
 const empty = (): Form => ({
+  assignedUserId: "",
   assetTag: "",
   fromLocation: "",
   toLocation: "",
@@ -222,6 +226,7 @@ export default function AssetTransfer() {
 
   const editRow = (r: Transfer) => {
     setForm({
+      assignedUserId: r.assignedUserId ? String(r.assignedUserId) : "",
       assetTag: r.assetTag ?? "",
       fromLocation: r.fromLocation ?? "",
       toLocation: r.toLocation ?? "",
@@ -246,6 +251,7 @@ export default function AssetTransfer() {
             method: isNew ? "POST" : "PATCH",
             headers: headers(true),
             body: JSON.stringify({
+            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
               assetTag: form.assetTag.trim(),
               fromLocation: form.fromLocation.trim() || null,
               toLocation: form.toLocation.trim() || null,
@@ -470,6 +476,13 @@ export default function AssetTransfer() {
             <div className="panel-body">
               <form onSubmit={save}>
                 <div className="transfer-form-grid">
+                  <AssignedUserSelect
+                    value={form.assignedUserId}
+                    onChange={(assignedUserId) =>
+                      setForm((current) => ({ ...current, assignedUserId }))
+                    }
+                    disabled={saving}
+                  />
                   <label>
                     Asset Tag
                     <select

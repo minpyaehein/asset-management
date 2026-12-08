@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import AssignedUserSelect from "./assigned-user-select";
 import Master from "./master";
 
 type Status = "Requested" | "Approved" | "Disposed" | "Rejected";
@@ -41,6 +42,7 @@ type AssetOption = {
 
 type Disposal = {
   id: number;
+  assignedUserId: number | null;
   disposalId: string;
   assetTag: string | null;
   reason: string | null;
@@ -53,6 +55,7 @@ type Disposal = {
 };
 
 type FormState = {
+  assignedUserId: string;
   disposalId: string;
   assetTag: string;
   reason: string;
@@ -65,6 +68,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 
 const emptyForm = (): FormState => ({
+  assignedUserId: "",
   disposalId: "",
   assetTag: "",
   reason: "",
@@ -235,6 +239,7 @@ export default function AssetDisposal() {
     if (!canEdit || !item.isActive) return;
 
     setForm({
+      assignedUserId: item.assignedUserId ? String(item.assignedUserId) : "",
       disposalId: item.disposalId,
       assetTag: item.assetTag ?? "",
       reason: item.reason ?? "",
@@ -277,6 +282,7 @@ export default function AssetDisposal() {
           method: creating ? "POST" : "PATCH",
           headers: authHeaders(true),
           body: JSON.stringify({
+            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
             disposalId: form.disposalId.trim(),
             assetTag: form.assetTag || null,
             reason: form.reason.trim() || null,
@@ -533,6 +539,13 @@ export default function AssetDisposal() {
             <div className="panel-body">
               <form onSubmit={save}>
                 <div className="disposal-form-grid">
+                  <AssignedUserSelect
+                    value={form.assignedUserId}
+                    onChange={(assignedUserId) =>
+                      setForm((current) => ({ ...current, assignedUserId }))
+                    }
+                    disabled={saving}
+                  />
                   <label>
                     Disposal ID
                     <input

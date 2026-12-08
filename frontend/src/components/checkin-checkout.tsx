@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   type FormEvent,
@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import AssignedUserSelect from "./assigned-user-select";
 import Master from "./master";
 
 type Permission = {
@@ -34,6 +35,7 @@ type EmployeeOption = {
   status: string;
 };
 type Allocation = {
+  assignedUserId: number | null;
   id: number;
   assetId: number;
   employeeId: number;
@@ -51,11 +53,11 @@ type AccessResponse = {
   roleName: string;
   permission: Permission;
 };
-type FormState = { assetId: string; employeeId: string; notes: string };
+type FormState = { assetId: string; employeeId: string; assignedUserId: string; notes: string };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
-const emptyForm = (): FormState => ({ assetId: "", employeeId: "", notes: "" });
+const emptyForm = (): FormState => ({ assetId: "", employeeId: "", assignedUserId: "", notes: "" });
 function getSessionUserId() {
   const value = Number(
     sessionStorage.getItem("assetManagementUserId") ??
@@ -87,11 +89,12 @@ export default function CheckinCheckout() {
     canExport = permission?.canExport === true;
   const requestHeaders = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
-return {
+    const storedUserId = sessionStorage.getItem("assetManagementUserId");
+    return {
       Accept: "application/json",
       ...(json ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-
+      ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
     };
   }, []);
   const loadAccess = useCallback(async () => {
@@ -232,6 +235,7 @@ return {
         method: "POST",
         headers: requestHeaders(true),
         body: JSON.stringify({
+            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
           assetId: Number(form.assetId),
           employeeId: Number(form.employeeId),
           notes: form.notes.trim() || null,
@@ -404,6 +408,13 @@ return {
             <div className="panel-body">
               <form onSubmit={checkOut}>
                 <div className="allocation-form-grid">
+                  <AssignedUserSelect
+                    value={form.assignedUserId}
+                    onChange={(assignedUserId) =>
+                      setForm((current) => ({ ...current, assignedUserId }))
+                    }
+                    disabled={saving}
+                  />
                   <label>
                     Asset
                     <select
@@ -419,7 +430,7 @@ return {
                       <option value="">Select asset</option>
                       {assets.map((asset) => (
                         <option key={asset.id} value={asset.id}>
-                          {asset.assetTag} Â·{" "}
+                          {asset.assetTag} ·{" "}
                           {[asset.brand, asset.model]
                             .filter(Boolean)
                             .join(" ") || "Asset"}
@@ -442,7 +453,7 @@ return {
                       <option value="">Select employee</option>
                       {employees.map((employee) => (
                         <option key={employee.id} value={employee.id}>
-                          {employee.staffCode} Â· {employee.fullName}
+                          {employee.staffCode} · {employee.fullName}
                         </option>
                       ))}
                     </select>
@@ -528,13 +539,13 @@ return {
                         <strong>{row.assetTag}</strong>
                       </td>
                       <td>
-                        {row.employeeStaffCode} Â· {row.employeeName}
+                        {row.employeeStaffCode} · {row.employeeName}
                       </td>
                       <td>{new Date(row.issuedAt).toLocaleString()}</td>
                       <td>
                         {row.returnedAt
                           ? new Date(row.returnedAt).toLocaleString()
-                          : "â€”"}
+                          : "—"}
                       </td>
                       <td>
                         {[
@@ -542,7 +553,7 @@ return {
                           row.returnNotes ? `Return: ${row.returnNotes}` : "",
                         ]
                           .filter(Boolean)
-                          .join(" | ") || "â€”"}
+                          .join(" | ") || "—"}
                       </td>
                       <td>
                         <span
@@ -618,4 +629,3 @@ return {
     </Master>
   );
 }
-
