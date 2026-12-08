@@ -67,3 +67,6 @@ temp/
 asset_management.dump
 
 asset-management-system-backup/
+
+scope-backup-*/
+backend-before-scope-*/
