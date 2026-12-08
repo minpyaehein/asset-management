@@ -1,9 +1,11 @@
-import { Transform } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
   IsDateString,
   IsEnum,
   IsNotEmpty,
   IsOptional,
+  IsInt,
+  Min,
   IsString,
   MaxLength,
 } from "class-validator";
@@ -46,4 +48,11 @@ export class CreateAssetTransferDto {
 
   @IsEnum(TransferStatus)
   status!: TransferStatus;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  assignedUserId?: number | null;
+
 }
+

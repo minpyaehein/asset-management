@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, IsNull, Repository } from "typeorm";
+import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { Asset, AssetStatus } from "../assets/entities/asset.entity";
 import { Employee, EmployeeStatus } from "../employees/entities/employee.entity";
@@ -32,41 +33,14 @@ export class CheckinCheckoutService {
     private readonly rolesRepository: Repository<Role>,
     @InjectRepository(RolePermission)
     private readonly permissionsRepository: Repository<RolePermission>,
+    private readonly accessScope: AccessScopeService,
     private readonly dataSource: DataSource,
     private readonly auditLogs: AuditLogsService,
   ) {}
 
   async getAccess(userId: number) {
-    const user = await this.usersRepository.findOne({ where: { id: userId } });
-    if (!user) throw new NotFoundException("Current user was not found.");
-    if (user.status !== "Active") {
-      throw new ForbiddenException("Your user account is inactive.");
-    }
-
-    const role = await this.rolesRepository.findOne({ where: { id: user.roleId } });
-    if (!role) throw new NotFoundException("Assigned role was not found.");
-    if (!role.isActive) {
-      throw new ForbiddenException("Your assigned role is inactive.");
-    }
-
-    const permission = await this.permissionsRepository.findOne({
-      where: {
-        roleId: role.id,
-        module: "Check-in / Check-out",
-      },
-    });
-
-    if (!permission) {
-      throw new ForbiddenException(
-        "Check-in / Check-out permission is not configured.",
-      );
-    }
-
-    return {
-      userId: user.id,
-      roleName: role.name,
-      permission,
-    };
+    const permission = await this.accessScope.permission(userId, "Check-in / Check-out");
+    return { userId, roleName: "", permission };
   }
 
   async findAll(userId: number): Promise<AssetAllocation[]> {
@@ -75,10 +49,7 @@ export class CheckinCheckoutService {
       throw new ForbiddenException("View permission is required.");
     }
 
-    const where =
-      access.permission.access === "Own Only"
-        ? { createdByUserId: userId }
-        : {};
+    const where = this.accessScope.where(access.permission.access, userId);
 
     return this.allocationsRepository.find({
       where,
@@ -183,6 +154,7 @@ export class CheckinCheckoutService {
           checkoutNotes: dto.notes?.trim() || null,
           returnNotes: null,
           createdByUserId: userId,
+            assignedUserId: await this.accessScope.activeAssignee(dto.assignedUserId ?? userId),
           checkedInByUserId: null,
         }),
       );
@@ -233,14 +205,7 @@ export class CheckinCheckoutService {
       if (allocation.returnedAt) {
         throw new ConflictException("This asset has already been checked in.");
       }
-      if (
-        access.permission.access === "Own Only" &&
-        allocation.createdByUserId !== userId
-      ) {
-        throw new ForbiddenException(
-          "You can only check in allocations created by your account.",
-        );
-      }
+      this.accessScope.assertRecord(access.permission.access, userId, allocation, "asset allocation");
 
       const asset = await manager
         .getRepository(Asset)

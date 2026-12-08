@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { Asset } from "../assets/entities/asset.entity";
 import { RolePermission } from "../roles/entities/role-permission.entity";
@@ -32,6 +33,7 @@ export class MaintenanceCenterService {
     private readonly rolesRepository: Repository<Role>,
     @InjectRepository(RolePermission)
     private readonly permissionsRepository: Repository<RolePermission>,
+    private readonly accessScope: AccessScopeService,
     private readonly auditLogs: AuditLogsService,
   ) {}
 
@@ -42,10 +44,7 @@ export class MaintenanceCenterService {
     }
 
     return this.repository.find({
-      where:
-        permission.access === "Own Only"
-          ? { tab, createdByUserId: userId }
-          : { tab },
+      where: { tab, ...this.accessScope.where(permission.access, userId) },
       order: { date: "DESC", id: "DESC" },
     });
   }
@@ -56,14 +55,7 @@ export class MaintenanceCenterService {
 
     if (!record) throw new NotFoundException("Maintenance record not found.");
 
-    if (
-      permission.access === "Own Only" &&
-      record.createdByUserId !== userId
-    ) {
-      throw new ForbiddenException(
-        "You can only access maintenance records created by your account.",
-      );
-    }
+    this.accessScope.assertRecord(permission.access, userId, record, "access maintenance record");
 
     return record;
   }
@@ -82,6 +74,7 @@ export class MaintenanceCenterService {
     await this.ensureUnique(dto.recordCode);
     await this.ensureAsset(dto.assetTag);
 
+    const assignedUserId = await this.accessScope.activeAssignee(dto.assignedUserId ?? actorId);
     const saved = await this.repository.save(
       this.repository.create({
         recordCode: dto.recordCode.trim(),
@@ -98,6 +91,7 @@ export class MaintenanceCenterService {
         detail: this.text(dto.detail),
         isActive: true,
         createdByUserId: actorId,
+          assignedUserId,
       }),
     );
 
@@ -141,7 +135,9 @@ export class MaintenanceCenterService {
 
     const effectiveTab = dto.tab ?? existing.tab;
 
+    const assignedUserId = dto.assignedUserId === undefined ? undefined : await this.accessScope.activeAssignee(dto.assignedUserId);
     await this.repository.update(id, {
+      ...(assignedUserId !== undefined ? { assignedUserId } : {}),
       ...(dto.recordCode !== undefined
         ? { recordCode: dto.recordCode.trim() }
         : {}),
@@ -260,32 +256,9 @@ export class MaintenanceCenterService {
     }
   }
 
-  private async getPermission(userId: number) {
-    const user = await this.usersRepository.findOne({ where: { id: userId } });
-    if (!user) throw new NotFoundException("Current user was not found.");
-    if (user.status !== "Active") {
-      throw new ForbiddenException("Your user account is inactive.");
-    }
-
-    const role = await this.rolesRepository.findOne({ where: { id: user.roleId } });
-    if (!role) throw new NotFoundException("Assigned role was not found.");
-    if (!role.isActive) {
-      throw new ForbiddenException("Your assigned role is inactive.");
-    }
-
-    const permission = await this.permissionsRepository.findOne({
-      where: { roleId: role.id, module: "Maintenance Center" },
-    });
-
-    if (!permission) {
-      throw new ForbiddenException(
-        "Maintenance Center permission is not configured.",
-      );
-    }
-
-    return permission;
+  private getPermission(userId: number) {
+    return this.accessScope.permission(userId, "Maintenance Center");
   }
-
   private text(value: string | null | undefined): string | null {
     const normalized = value?.trim();
     return normalized ? normalized : null;

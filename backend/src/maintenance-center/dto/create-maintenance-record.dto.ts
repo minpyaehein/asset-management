@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsInt,
   IsString,
   Matches,
   MaxLength,
@@ -62,4 +63,11 @@ export class CreateMaintenanceRecordDto {
   @IsString()
   @MaxLength(2000)
   detail?: string | null;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  assignedUserId?: number | null;
+
 }
+

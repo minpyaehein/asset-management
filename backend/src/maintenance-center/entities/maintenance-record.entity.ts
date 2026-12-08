@@ -51,6 +51,8 @@ export class MaintenanceRecord {
 
   @Column({ name: "created_by_user_id", type: "int", nullable: true })
   createdByUserId!: number | null;
+  @Column({ name: "assigned_user_id", type: "int", nullable: true })
+  assignedUserId!: number | null;
 
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt!: Date;
@@ -58,3 +60,4 @@ export class MaintenanceRecord {
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt!: Date;
 }
+

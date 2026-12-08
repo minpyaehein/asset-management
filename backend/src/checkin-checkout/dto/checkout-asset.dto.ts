@@ -1,3 +1,4 @@
+import { Type } from "class-transformer";
 import { IsInt, IsOptional, IsString, MaxLength, Min } from "class-validator";
 
 export class CheckoutAssetDto {
@@ -13,4 +14,11 @@ export class CheckoutAssetDto {
   @IsString()
   @MaxLength(500)
   notes?: string | null;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  assignedUserId?: number | null;
+
 }
+

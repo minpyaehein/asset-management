@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { Asset, AssetStatus } from "../assets/entities/asset.entity";
 import { RolePermission } from "../roles/entities/role-permission.entity";
@@ -31,6 +32,7 @@ export class AssetDisposalsService {
     private readonly rolesRepository: Repository<Role>,
     @InjectRepository(RolePermission)
     private readonly permissionsRepository: Repository<RolePermission>,
+    private readonly accessScope: AccessScopeService,
     private readonly auditLogs: AuditLogsService,
   ) {}
 
@@ -40,8 +42,7 @@ export class AssetDisposalsService {
       throw new ForbiddenException("View permission is required.");
     }
 
-    const where =
-      permission.access === "Own Only" ? { createdByUserId: userId } : {};
+    const where = this.accessScope.where(permission.access, userId);
 
     return this.repository.find({
       where,
@@ -62,6 +63,7 @@ export class AssetDisposalsService {
     await this.ensureUnique(dto.disposalId);
     await this.ensureAssetExists(dto.assetTag ?? null);
 
+    const assignedUserId = await this.accessScope.activeAssignee(dto.assignedUserId ?? actorId);
     const saved = await this.repository.save(
       this.repository.create({
         disposalId: dto.disposalId.trim(),
@@ -72,6 +74,7 @@ export class AssetDisposalsService {
         status: dto.status,
         isActive: true,
         createdByUserId: actorId,
+          assignedUserId,
       }),
     );
 
@@ -112,7 +115,9 @@ export class AssetDisposalsService {
       await this.ensureAssetExists(dto.assetTag ?? null);
     }
 
+    const assignedUserId = dto.assignedUserId === undefined ? undefined : await this.accessScope.activeAssignee(dto.assignedUserId);
     await this.repository.update(id, {
+      ...(assignedUserId !== undefined ? { assignedUserId } : {}),
       ...(dto.disposalId !== undefined
         ? { disposalId: dto.disposalId.trim() }
         : {}),
@@ -182,14 +187,7 @@ export class AssetDisposalsService {
 
     if (!record) throw new NotFoundException("Asset disposal not found.");
 
-    if (
-      permission.access === "Own Only" &&
-      record.createdByUserId !== userId
-    ) {
-      throw new ForbiddenException(
-        "You can only access disposal records created by your account.",
-      );
-    }
+    this.accessScope.assertRecord(permission.access, userId, record, "access asset disposal");
 
     return record;
   }
@@ -229,32 +227,9 @@ export class AssetDisposalsService {
     await this.assetsRepository.save(asset);
   }
 
-  private async getPermission(userId: number) {
-    const user = await this.usersRepository.findOne({ where: { id: userId } });
-    if (!user) throw new NotFoundException("Current user was not found.");
-    if (user.status !== "Active") {
-      throw new ForbiddenException("Your user account is inactive.");
-    }
-
-    const role = await this.rolesRepository.findOne({ where: { id: user.roleId } });
-    if (!role) throw new NotFoundException("Assigned role was not found.");
-    if (!role.isActive) {
-      throw new ForbiddenException("Your assigned role is inactive.");
-    }
-
-    const permission = await this.permissionsRepository.findOne({
-      where: { roleId: role.id, module: "Asset Disposal" },
-    });
-
-    if (!permission) {
-      throw new ForbiddenException(
-        "Asset Disposal permission is not configured.",
-      );
-    }
-
-    return permission;
+  private getPermission(userId: number) {
+    return this.accessScope.permission(userId, "Asset Disposal");
   }
-
   private async ensureUnique(disposalId: string, excludedId?: number) {
     const query = this.repository
       .createQueryBuilder("disposal")

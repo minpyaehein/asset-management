@@ -1,9 +1,11 @@
-import { Transform } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
   IsDateString,
   IsEnum,
   IsNotEmpty,
   IsOptional,
+  IsInt,
+  Min,
   IsString,
   Matches,
   MaxLength,
@@ -47,4 +49,11 @@ export class CreateAssetDisposalDto {
 
   @IsEnum(AssetDisposalStatus)
   status!: AssetDisposalStatus;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  assignedUserId?: number | null;
+
 }
+

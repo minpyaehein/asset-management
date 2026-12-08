@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccessScopeModule } from './access-control/access-scope.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RolesModule } from './roles/roles.module';
@@ -44,7 +45,8 @@ import {
       }),
     }),
 
-    RolesModule,
+    AccessScopeModule,
+      RolesModule,
     UsersModule,
     AuthModule,
     AssetsModule,

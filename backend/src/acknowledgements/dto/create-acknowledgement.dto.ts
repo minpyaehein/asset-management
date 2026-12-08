@@ -52,4 +52,11 @@ export class CreateAcknowledgementDto {
   @IsString()
   @MaxLength(1000)
   notes?: string | null;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  assignedUserId?: number | null;
+
 }
+

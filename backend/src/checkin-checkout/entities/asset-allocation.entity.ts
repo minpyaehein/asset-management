@@ -45,6 +45,8 @@ export class AssetAllocation {
 
   @Column({ name: "created_by_user_id", type: "int", nullable: true })
   createdByUserId!: number | null;
+  @Column({ name: "assigned_user_id", type: "int", nullable: true })
+  assignedUserId!: number | null;
 
   @Column({ name: "checked_in_by_user_id", type: "int", nullable: true })
   checkedInByUserId!: number | null;

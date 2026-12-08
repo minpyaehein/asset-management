@@ -39,6 +39,8 @@ export class AssetTransferRecord {
 
   @Column({ name: "created_by_user_id", type: "int", nullable: true })
   createdByUserId!: number | null;
+  @Column({ name: "assigned_user_id", type: "int", nullable: true })
+  assignedUserId!: number | null;
 
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt!: Date;

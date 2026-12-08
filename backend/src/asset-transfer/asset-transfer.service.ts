@@ -3,6 +3,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Asset } from "../assets/entities/asset.entity";
+import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { RolePermission } from "../roles/entities/role-permission.entity";
 import { Role } from "../roles/entities/role.entity";
@@ -19,13 +20,14 @@ export class AssetTransferService {
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Role) private readonly roles: Repository<Role>,
     @InjectRepository(RolePermission) private readonly permissions: Repository<RolePermission>,
+    private readonly accessScope: AccessScopeService,
     private readonly auditLogs: AuditLogsService,
   ) {}
 
   async findAll(userId: number) {
     const permission = await this.permission(userId);
     if (!permission.canView) throw new ForbiddenException("View permission is required.");
-    const where = permission.access === "Own Only" ? { createdByUserId: userId } : {};
+    const where = this.accessScope.where(permission.access, userId);
     return this.repository.find({ where, order: { createdAt: "DESC", id: "DESC" } });
   }
 
@@ -34,9 +36,7 @@ export class AssetTransferService {
     if (!permission.canView) throw new ForbiddenException("View permission is required.");
     const row = await this.repository.findOne({ where: { id } });
     if (!row) throw new NotFoundException("Asset transfer not found.");
-    if (permission.access === "Own Only" && row.createdByUserId !== userId) {
-      throw new ForbiddenException("You can only view transfers created by your account.");
-    }
+    this.accessScope.assertRecord(permission.access, userId, row, "access asset transfer");
     return row;
   }
 
@@ -44,6 +44,7 @@ export class AssetTransferService {
     const permission = await this.permission(actorId);
     if (!permission.canAdd) throw new ForbiddenException("Add permission is required.");
     const assetTag = await this.validateAssetTag(dto.assetTag);
+    const assignedUserId = await this.accessScope.activeAssignee(dto.assignedUserId ?? actorId);
     const saved = await this.repository.manager.transaction(async (manager) => {
       const created = await manager.save(
         AssetTransferRecord,
@@ -57,6 +58,7 @@ export class AssetTransferService {
           status: dto.status,
           isActive: true,
           createdByUserId: actorId,
+            assignedUserId,
         }),
       );
       created.transferId = `TRF-${String(created.id).padStart(6, "0")}`;
@@ -74,7 +76,9 @@ export class AssetTransferService {
     const assetTag = dto.assetTag === undefined
       ? undefined
       : await this.validateAssetTag(dto.assetTag);
+    const assignedUserId = dto.assignedUserId === undefined ? undefined : await this.accessScope.activeAssignee(dto.assignedUserId);
     await this.repository.update(id, {
+      ...(assignedUserId !== undefined ? { assignedUserId } : {}),
       ...(assetTag !== undefined ? { assetTag } : {}),
       ...(dto.fromLocation !== undefined ? { fromLocation: this.text(dto.fromLocation) } : {}),
       ...(dto.toLocation !== undefined ? { toLocation: this.text(dto.toLocation) } : {}),
@@ -98,18 +102,9 @@ export class AssetTransferService {
     return updated;
   }
 
-  private async permission(userId: number) {
-    const user = await this.users.findOne({ where: { id: userId } });
-    if (!user) throw new NotFoundException("Current user was not found.");
-    if (user.status !== "Active") throw new ForbiddenException("Your user account is inactive.");
-    const role = await this.roles.findOne({ where: { id: user.roleId } });
-    if (!role) throw new NotFoundException("Assigned role was not found.");
-    if (!role.isActive) throw new ForbiddenException("Your assigned role is inactive.");
-    const permission = await this.permissions.findOne({ where: { roleId: role.id, module: "Asset Transfer" } });
-    if (!permission) throw new ForbiddenException("Asset Transfer permission is not configured.");
-    return permission;
+  private permission(userId: number) {
+    return this.accessScope.permission(userId, "Asset Transfer");
   }
-
   private async validateAssetTag(assetTag: string) {
     const normalized = assetTag.trim();
     const asset = await this.assets.findOne({ where: { assetTag: normalized } });
