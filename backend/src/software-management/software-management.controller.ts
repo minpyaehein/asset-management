@@ -26,8 +26,8 @@ export class SoftwareManagementController {
   constructor(private readonly service: SoftwareManagementService) {}
 
   @Get(":type")
-  findAll(@Param("type") type: string) {
-    return this.service.findAll(this.parseType(type));
+  findAll(@Param("type") type: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.findAll(this.parseType(type), user.id);
   }
 
   @Post(":type")

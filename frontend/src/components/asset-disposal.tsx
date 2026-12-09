@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   type FormEvent,
@@ -263,11 +263,6 @@ export default function AssetDisposal() {
     event.preventDefault();
     if (!userId) return;
 
-    if (!form.disposalId.trim()) {
-      setError("Disposal ID is required.");
-      return;
-    }
-
     setSaving(true);
     setError("");
     setSuccess("");
@@ -283,8 +278,7 @@ export default function AssetDisposal() {
           headers: authHeaders(true),
           body: JSON.stringify({
             assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
-            disposalId: form.disposalId.trim(),
-            assetTag: form.assetTag || null,
+                        assetTag: form.assetTag || null,
             reason: form.reason.trim() || null,
             requestedBy: form.requestedBy.trim() || null,
             date: form.date || null,
@@ -546,20 +540,6 @@ export default function AssetDisposal() {
                     }
                     disabled={saving}
                   />
-                  <label>
-                    Disposal ID
-                    <input
-                      value={form.disposalId}
-                      maxLength={80}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          disposalId: event.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </label>
                   <label>
                     Asset Tag
                     <select

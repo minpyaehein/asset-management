@@ -2,13 +2,12 @@ import { Transform, Type } from "class-transformer";
 import {
   IsDateString,
   IsEnum,
-  IsNotEmpty,
-  IsOptional,
   IsInt,
-  Min,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
+  Min,
 } from "class-validator";
 import { AssetDisposalStatus } from "../entities/asset-disposal.entity";
 
@@ -16,13 +15,15 @@ const emptyToNull = ({ value }: { value: unknown }) =>
   typeof value === "string" && value.trim() === "" ? null : value;
 
 export class CreateAssetDisposalDto {
+  @IsOptional()
+  @Transform(emptyToNull)
   @IsString()
-  @IsNotEmpty()
   @MaxLength(80)
   @Matches(/^[A-Za-z0-9._-]+$/, {
-    message: "Disposal ID can contain letters, numbers, dots, underscores, and hyphens only.",
+    message:
+      "Disposal ID can contain letters, numbers, dots, underscores, and hyphens only.",
   })
-  disposalId!: string;
+  disposalId?: string | null;
 
   @IsOptional()
   @Transform(emptyToNull)
@@ -49,11 +50,10 @@ export class CreateAssetDisposalDto {
 
   @IsEnum(AssetDisposalStatus)
   status!: AssetDisposalStatus;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   assignedUserId?: number | null;
-
 }
-

@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from "@nestjs/common";
+﻿import { ForbiddenException, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { AccessScopeService } from "../access-control/access-scope.service";
@@ -42,12 +42,24 @@ export class AuditLogsService {
 
   async findAll(userId: number): Promise<AuditLog[]> {
     const permission = await this.scope.permission(userId, "Audit Logs");
-    if (permission.access === "Assigned") throw new ForbiddenException("Assigned access is not supported for Audit Logs.");
-    return this.repository.find({
-      where: permission.access === "Own Only" ? { userId } : {},
-      order: { createdAt: "DESC", id: "DESC" },
-      take: 1000,
-    });
+    if (!permission.canView) {
+      throw new ForbiddenException("You do not have permission to view Audit Logs.");
+    }
+    if (permission.access === "All") {
+      return this.repository.find({
+        where: {},
+        order: { createdAt: "DESC", id: "DESC" },
+        take: 1000,
+      });
+    }
+    if (permission.access === "Own Only" || permission.access === "Assigned") {
+      return this.repository.find({
+        where: { userId },
+        order: { createdAt: "DESC", id: "DESC" },
+        take: 1000,
+      });
+    }
+    throw new ForbiddenException("Unsupported access scope for Audit Logs.");
   }
 
   private jsonObject(value: unknown): Record<string, unknown> | null {
@@ -55,4 +67,3 @@ export class AuditLogsService {
     return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
   }
 }
-

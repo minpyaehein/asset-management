@@ -1,5 +1,6 @@
 ﻿import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -23,9 +24,10 @@ export class SoftwareManagementService {
       private readonly auditLogs: AuditLogsService,
   ) {}
 
-  findAll(type: SoftwareRecordType): Promise<SoftwareManagementRecord[]> {
+  async findAll(type: SoftwareRecordType, actorId: number): Promise<SoftwareManagementRecord[]> {
+    const permission = await this.requirePermission(actorId, "canView");
     return this.repository.find({
-      where: { recordType: type },
+      where: { recordType: type, ...this.scope.where(permission.access, actorId) },
       order: { createdAt: "DESC", id: "DESC" },
     });
   }
@@ -36,6 +38,7 @@ export class SoftwareManagementService {
     actorId: number,
     ipAddress: string | null,
   ): Promise<SoftwareManagementRecord> {
+    await this.requirePermission(actorId, "canAdd");
     this.validate(type, dto);
       const assignedUserId=await this.scope.activeAssignee(dto.assignedUserId??actorId);
     if (type === SoftwareRecordType.INSTALLATION) {
@@ -89,6 +92,7 @@ export class SoftwareManagementService {
     actorId: number,
     ipAddress: string | null,
   ): Promise<SoftwareManagementRecord> {
+    await this.requirePermission(actorId, "canEdit");
     const existing = await this.findOne(type, id, actorId);
     const before = { ...existing };
     const merged: CreateSoftwareRecordDto = {
@@ -187,6 +191,7 @@ export class SoftwareManagementService {
     actorId: number,
     ipAddress: string | null,
   ): Promise<SoftwareManagementRecord> {
+    await this.requirePermission(actorId, "canDeactivate");
     const record = await this.findOne(type, id, actorId);
     const previous = record.isActive;
     record.isActive = isActive;
@@ -217,7 +222,20 @@ export class SoftwareManagementService {
       where: { id, recordType: type },
     });
     if (!record) throw new NotFoundException("Software record not found.");
+    const permission = await this.scope.permission(userId, "Software & Warranty");
+    this.scope.assertRecord(permission.access, userId, record, "software record");
     return record;
+  }
+
+  private async requirePermission(
+    actorId: number,
+    action: "canView" | "canAdd" | "canEdit" | "canDeactivate",
+  ) {
+    const permission = await this.scope.permission(actorId, "Software & Warranty");
+    if (!permission[action]) {
+      throw new ForbiddenException(`Software & Warranty ${action} permission is required.`);
+    }
+    return permission;
   }
 
   private async validateInstallationLicense(

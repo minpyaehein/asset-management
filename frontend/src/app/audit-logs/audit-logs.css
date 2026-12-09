@@ -1,4 +1,4 @@
-.audit-page {
+﻿.audit-page {
   --audit-border: #e5e7eb;
   --audit-muted: #64748b;
   --audit-ink: #0f172a;
@@ -153,8 +153,9 @@
   left: 13px;
   top: 50%;
   transform: translateY(-50%);
-  color: #94a3b8;
-  font-size: 20px;
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .audit-search-wrap input,
@@ -168,7 +169,7 @@
 }
 
 .audit-search-wrap input {
-  padding: 0 12px 0 40px;
+  padding: 0 12px 0 38px;
 }
 
 .audit-toolbar select {
@@ -731,3 +732,5 @@
     flex: 1;
   }
 }
+
+

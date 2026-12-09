@@ -331,6 +331,51 @@
   opacity: 0.5;
 }
 
+/* Employees Assigned User alignment */
+
+.employee-form-grid > * {
+  min-width: 0;
+}
+
+.employee-assigned-user-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.employee-assigned-user-field label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #374151;
+}
+
+.employee-assigned-user-field select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 9px;
+  background: #fff;
+  color: #111827;
+}
+/* Align Assigned User with other first-row fields */
+.asset-assigned-user-field {
+  gap: 10px;
+}
+
+/* Align Assigned User select with Asset Tag and Category */
+.asset-assigned-user-field select {
+  margin-top: 8px !important;
+}
+
+
 @media (max-width: 1000px) {
   .employee-stats {
     grid-template-columns: repeat(2, 1fr);
@@ -382,4 +427,9 @@
   .employee-detail-dialog {
     padding: 16px;
   }
+}
+
+/* Align Assigned User dropdown */
+.employee-assigned-user-field select {
+  margin-top: 12px !important;
 }

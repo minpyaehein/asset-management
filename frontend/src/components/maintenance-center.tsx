@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   type FormEvent,
@@ -278,8 +278,8 @@ export default function MaintenanceCenter() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!userId) return;
-    if (!form.recordCode.trim() || !form.assetTag || !form.date) {
-      setError("Record ID, Asset Tag, and Date are required.");
+    if (!form.assetTag || !form.date) {
+      setError("Asset Tag and Date are required.");
       return;
     }
 
@@ -298,8 +298,7 @@ export default function MaintenanceCenter() {
           headers: authHeaders(true),
           body: JSON.stringify({
             assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
-            recordCode: form.recordCode.trim(),
-            tab,
+                        tab,
             assetTag: form.assetTag,
             type: form.type,
             date: form.date,
@@ -601,20 +600,6 @@ export default function MaintenanceCenter() {
                     }
                     disabled={saving}
                   />
-                  <label>
-                    {tab === "planner" ? "Plan ID" : "Record ID"}
-                    <input
-                      value={form.recordCode}
-                      maxLength={80}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          recordCode: event.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </label>
                   <label>
                     Asset Tag
                     <select

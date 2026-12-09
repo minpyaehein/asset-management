@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   ConflictException,
   ForbiddenException,
@@ -60,23 +61,27 @@ export class AssetDisposalsService {
       throw new ForbiddenException("Add permission is required.");
     }
 
-    await this.ensureUnique(dto.disposalId);
     await this.ensureAssetExists(dto.assetTag ?? null);
 
     const assignedUserId = await this.accessScope.activeAssignee(dto.assignedUserId ?? actorId);
-    const saved = await this.repository.save(
-      this.repository.create({
-        disposalId: dto.disposalId.trim(),
-        assetTag: this.text(dto.assetTag),
-        reason: this.text(dto.reason),
-        requestedBy: this.text(dto.requestedBy),
-        date: dto.date ?? null,
-        status: dto.status,
-        isActive: true,
-        createdByUserId: actorId,
+    const saved = await this.repository.manager.transaction(async (manager) => {
+      const created = await manager.save(
+        AssetDisposal,
+        manager.create(AssetDisposal, {
+          disposalId: `TMP-${randomUUID()}`,
+          assetTag: this.text(dto.assetTag),
+          reason: this.text(dto.reason),
+          requestedBy: this.text(dto.requestedBy),
+          date: dto.date ?? null,
+          status: dto.status,
+          isActive: true,
+          createdByUserId: actorId,
           assignedUserId,
-      }),
-    );
+        }),
+      );
+      created.disposalId = `DSP-${String(created.id).padStart(6, "0")}`;
+      return manager.save(AssetDisposal, created);
+    });
 
     await this.updateAssetForDisposedStatus(saved);
 
@@ -108,8 +113,9 @@ export class AssetDisposalsService {
     const existing = await this.findOne(id, actorId);
     const before = { ...existing };
 
-    if (dto.disposalId !== undefined) {
-      await this.ensureUnique(dto.disposalId, id);
+    const normalizedDisposalId = this.text(dto.disposalId);
+    if (dto.disposalId !== undefined && normalizedDisposalId) {
+      await this.ensureUnique(normalizedDisposalId, id);
     }
     if (dto.assetTag !== undefined) {
       await this.ensureAssetExists(dto.assetTag ?? null);
@@ -118,8 +124,8 @@ export class AssetDisposalsService {
     const assignedUserId = dto.assignedUserId === undefined ? undefined : await this.accessScope.activeAssignee(dto.assignedUserId);
     await this.repository.update(id, {
       ...(assignedUserId !== undefined ? { assignedUserId } : {}),
-      ...(dto.disposalId !== undefined
-        ? { disposalId: dto.disposalId.trim() }
+      ...(dto.disposalId !== undefined && normalizedDisposalId
+        ? { disposalId: normalizedDisposalId }
         : {}),
       ...(dto.assetTag !== undefined
         ? { assetTag: this.text(dto.assetTag) }

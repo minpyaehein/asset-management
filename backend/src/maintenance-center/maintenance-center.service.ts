@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -71,29 +72,40 @@ export class MaintenanceCenterService {
     }
 
     this.validateTabFields(dto);
-    await this.ensureUnique(dto.recordCode);
     await this.ensureAsset(dto.assetTag);
 
-    const assignedUserId = await this.accessScope.activeAssignee(dto.assignedUserId ?? actorId);
-    const saved = await this.repository.save(
-      this.repository.create({
-        recordCode: dto.recordCode.trim(),
-        tab: dto.tab,
-        assetTag: dto.assetTag.trim(),
-        type: dto.type.trim(),
-        date: dto.date,
-        technician: this.text(dto.technician),
-        status: dto.tab === MaintenanceTab.PLANNER ? this.text(dto.status) : null,
-        cost:
-          dto.tab === MaintenanceTab.HISTORY && dto.cost != null
-            ? dto.cost.toFixed(2)
-            : null,
-        detail: this.text(dto.detail),
-        isActive: true,
-        createdByUserId: actorId,
-          assignedUserId,
-      }),
+    const assignedUserId = await this.accessScope.activeAssignee(
+      dto.assignedUserId ?? actorId,
     );
+
+    // The primary key comes from PostgreSQL's sequence. Generate the public
+    // code from that key in the same transaction, so concurrent requests
+    // cannot receive the same code. The temporary code is never committed.
+    const saved = await this.repository.manager.transaction(async (manager) => {
+      const created = await manager.save(
+        MaintenanceRecord,
+        manager.create(MaintenanceRecord, {
+          recordCode: `TMP-${randomUUID()}`,
+          tab: dto.tab,
+          assetTag: dto.assetTag.trim(),
+          type: dto.type.trim(),
+          date: dto.date,
+          technician: this.text(dto.technician),
+          status: dto.tab === MaintenanceTab.PLANNER ? this.text(dto.status) : null,
+          cost:
+            dto.tab === MaintenanceTab.HISTORY && dto.cost != null
+              ? dto.cost.toFixed(2)
+              : null,
+          detail: this.text(dto.detail),
+          isActive: true,
+          createdByUserId: actorId,
+          assignedUserId,
+        }),
+      );
+      const prefix = dto.tab === MaintenanceTab.PLANNER ? "PLAN" : "MNT";
+      created.recordCode = `${prefix}-${String(created.id).padStart(6, "0")}`;
+      return manager.save(MaintenanceRecord, created);
+    });
 
     await this.auditLogs.create({
       userId: actorId,
@@ -126,22 +138,18 @@ export class MaintenanceCenterService {
 
     this.validateTabFields(merged);
 
-    if (dto.recordCode !== undefined) {
-      await this.ensureUnique(dto.recordCode, id);
-    }
     if (dto.assetTag !== undefined) {
       await this.ensureAsset(dto.assetTag);
     }
 
-    const effectiveTab = dto.tab ?? existing.tab;
+    if (dto.tab !== undefined && dto.tab !== existing.tab) {
+      throw new BadRequestException("Maintenance tab cannot be changed.");
+    }
+    const effectiveTab = existing.tab;
 
     const assignedUserId = dto.assignedUserId === undefined ? undefined : await this.accessScope.activeAssignee(dto.assignedUserId);
     await this.repository.update(id, {
       ...(assignedUserId !== undefined ? { assignedUserId } : {}),
-      ...(dto.recordCode !== undefined
-        ? { recordCode: dto.recordCode.trim() }
-        : {}),
-      ...(dto.tab !== undefined ? { tab: dto.tab } : {}),
       ...(dto.assetTag !== undefined
         ? { assetTag: dto.assetTag.trim() }
         : {}),

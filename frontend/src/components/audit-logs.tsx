@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Master from "./master";
@@ -25,7 +25,8 @@ type CurrentUser = {
   roleId: number;
   status: "Active" | "Inactive";
 };
-type Permission = { module: string; canView: boolean };
+type AccessLevel = "Own Only" | "Assigned" | "All";
+type Permission = { module: string; access: AccessLevel; canView: boolean };
 type AssignedRole = {
   id: number;
   isActive: boolean;
@@ -300,7 +301,7 @@ export default function AuditLogs() {
 
         <div className="audit-stats">
           <article>
-            <span className="audit-stat-icon blue">≡</span>
+            <span className="audit-stat-icon blue">☰</span>
             <div>
               <small>Total events</small>
               <strong>{rows.length}</strong>
@@ -412,7 +413,7 @@ export default function AuditLogs() {
                   <tr>
                     <td colSpan={5}>
                       <div className="audit-empty">
-                        <span className="audit-empty-icon">⌕</span>
+                        <span className="audit-empty-icon">âŒ•</span>
                         <strong>No audit records found</strong>
                         <p>
                           Try changing the filters, or perform a system action.
@@ -610,7 +611,7 @@ export default function AuditLogs() {
                     <strong className="audit-status-old">
                       {statusValue(selectedLog.oldValues)}
                     </strong>
-                    <b>→</b>
+                    <b>â†’</b>
                     <strong className="audit-status-new">
                       {statusValue(selectedLog.newValues)}
                     </strong>
@@ -644,3 +645,8 @@ export default function AuditLogs() {
     </Master>
   );
 }
+
+
+
+
+

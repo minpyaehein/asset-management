@@ -21,6 +21,7 @@ type DashboardResponse = {
   generatedAt: string;
   roleName: string;
   dashboardAccess: AccessLevel;
+  canViewAssetStats: boolean;
   stats: {
     inventory: number;
     available: number;
@@ -73,14 +74,6 @@ const quickAccessItems: QuickAccessItem[] = [
     icon: "▤",
     section: "software",
     module: "Software & Warranty",
-  },
-  {
-    label: "Service Desk",
-    description: "Open support requests",
-    href: "/service-desk",
-    icon: "◉",
-    section: "activity",
-    module: "Service Desk",
   },
   {
     label: "Asset Transfer",
@@ -181,6 +174,7 @@ function normalizeDashboardResponse(value: unknown): DashboardResponse {
         body.dashboardAccess === "All"
         ? body.dashboardAccess
         : "All",
+    canViewAssetStats: body.canViewAssetStats === true,
     stats: {
       inventory: safeNumber(stats?.inventory),
       available: safeNumber(stats?.available),
@@ -278,7 +272,7 @@ export default function Dashboard() {
   );
 
   const stats = useMemo(() => {
-    if (!data) return [];
+    if (!data || !data.canViewAssetStats) return [];
     return [
       {
         label: "Active Inventory",

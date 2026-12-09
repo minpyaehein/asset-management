@@ -17,11 +17,12 @@ const emptyToNull = ({ value }: { value: unknown }) =>
   typeof value === "string" && value.trim() === "" ? null : value;
 
 export class CreateMaintenanceRecordDto {
+  @IsOptional()
+  @Transform(emptyToNull)
   @IsString()
-  @IsNotEmpty()
   @MaxLength(80)
   @Matches(/^[A-Za-z0-9._-]+$/)
-  recordCode!: string;
+  recordCode?: string | null;
 
   @IsEnum(MaintenanceTab)
   tab!: MaintenanceTab;

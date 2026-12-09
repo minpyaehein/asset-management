@@ -150,7 +150,7 @@ export default function Employees() {
       const role = roleBody as RoleResponse;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
       setUserId(user.id);
-      
+
       setPermission(role.permissions.find((item) => item.module === "Employees") ?? null);
     } catch (value) {
       setPermission(null);
@@ -341,6 +341,7 @@ export default function Employees() {
           method: creating ? "POST" : "PATCH",
           headers: headers(true),
           body: JSON.stringify({
+            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
             fullName: normalizedFullName,
             department: form.department.trim() || null,
             email: form.email.trim() || null,
@@ -604,7 +605,7 @@ export default function Employees() {
                   type="button"
                   onClick={() => setViewingEmployee(null)}
                 >
-                  Ã—
+                  ×
                 </button>
               </div>
               <div className="employee-detail-grid">
@@ -684,17 +685,32 @@ export default function Employees() {
                 type="button"
                 onClick={closeForm}
               >
-                Ã—
+                ×
               </button>
             </div>
             <div className="panel-body">
               <form onSubmit={saveEmployee}>
                 <div className="employee-form-grid">
+                  <div
+                    className="employee-field employee-assigned-user-field"
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      justifyContent: "flex-start",
+                      minWidth: 0,
+                    }}
+                  >
                     <AssignedUserSelect
                       value={form.assignedUserId}
-                      onChange={(assignedUserId) => setForm((current) => ({ ...current, assignedUserId }))}
+                      onChange={(assignedUserId) =>
+                        setForm((current) => ({
+                          ...current,
+                          assignedUserId,
+                        }))
+                      }
                       disabled={saving}
                     />
+                  </div>
                   {(
                     [
                       ["fullName", "Full Name"],
@@ -970,5 +986,6 @@ export default function Employees() {
     </Master>
   );
 }
+
 
 

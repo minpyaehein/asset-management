@@ -387,6 +387,7 @@ export default function Assets() {
           method: creating ? "POST" : "PATCH",
           headers: requestHeaders(true),
           body: JSON.stringify({
+            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
             assetTag: form.assetTag.trim(),
             category: form.category,
             brand: form.brand.trim() || null,
@@ -1177,6 +1178,7 @@ export default function Assets() {
     </Master>
   );
 }
+
 
 
 

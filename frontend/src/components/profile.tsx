@@ -33,6 +33,14 @@ type PasswordForm = {
   confirmPassword: string;
 };
 
+function authHeaders(json = false): Record<string, string> {
+  const token = sessionStorage.getItem("assetManagementAccessToken");
+  return {
+    Accept: "application/json",
+    ...(json ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export default function Profile() {
@@ -56,18 +64,21 @@ export default function Profile() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const loadProfile = useCallback(async (userId: string) => {
+  const loadProfile = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const response = await fetch(`${API_URL}/users/${userId}`, {
+      const response = await fetch(`${API_URL}/users/me`, {
         method: "GET",
-        headers: {
-          Accept: "application/json",
-        },
+        headers: authHeaders(false),
         cache: "no-store",
       });
+      if (response.status === 401) {
+        sessionStorage.clear();
+        router.replace("/asset-management-system/login");
+        return;
+      }
 
       const body = await response.json().catch(() => null);
 
@@ -104,13 +115,13 @@ export default function Profile() {
     const userId = sessionStorage.getItem("assetManagementUserId");
 
     if ((role !== "Admin" && role !== "Agent") || !userId) {
-      router.replace("/login");
+      router.replace("/asset-management-system/login");
       return;
     }
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setChecking(false);
-    void loadProfile(userId);
+    void loadProfile();
   }, [loadProfile, router]);
 
   function startEditing() {
@@ -156,10 +167,7 @@ export default function Profile() {
     try {
       const response = await fetch(`${API_URL}/users/${profile.id}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
+        headers: authHeaders(true),
         body: JSON.stringify({
           fullName,
           email: form.email.trim() || null,
@@ -229,10 +237,7 @@ export default function Profile() {
         `${API_URL}/users/${profile.id}/change-password`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
+          headers: authHeaders(true),
           body: JSON.stringify({
             currentPassword: passwordForm.currentPassword,
             newPassword: passwordForm.newPassword,
