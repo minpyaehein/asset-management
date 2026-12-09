@@ -27,3 +27,4 @@ export class NotificationsController {
     return this.service.markRead(id, user.id);
   }
 }
+

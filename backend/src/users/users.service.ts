@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcryptjs";
 import { Repository } from "typeorm";
+import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { Role } from "../roles/entities/role.entity";
@@ -14,11 +15,12 @@ export class UsersService {
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Role) private readonly roles: Repository<Role>,
-    private readonly auditLogs: AuditLogsService,
+    private readonly scope: AccessScopeService,
+      private readonly auditLogs: AuditLogsService,
     private readonly notifications: NotificationsService,
   ) {}
 
-  findAll() { return this.users.find({ order: { createdAt: "DESC", id: "DESC" } }); }
+  async findAll(actorId: number) { const p=await this.scope.permission(actorId,"User Management"); if(p.access==="Assigned") return []; return this.users.find({ where:p.access==="Own Only"?{id:actorId}:{}, order: { createdAt: "DESC", id: "DESC" } }); }
 
   async findOne(id: number) {
     const user = await this.users.findOne({ where: { id } });
@@ -26,6 +28,12 @@ export class UsersService {
     return user;
   }
 
+
+  async findOneScoped(id: number, actorId: number) {
+    const p = await this.scope.permission(actorId, "User Management");
+    if (p.access === "Assigned" || (p.access === "Own Only" && id !== actorId)) throw new ForbiddenException("You do not have access to this user.");
+    return this.findOne(id);
+  }
   async create(dto: CreateUserDto, actorId: number | null, ipAddress: string | null) {
     await this.ensureUnique(dto.username, dto.email ?? null);
     await this.ensureActiveRole(dto.roleId);
@@ -171,3 +179,4 @@ export class UsersService {
 
   private safe(user: User) { const { passwordHash: _hidden, ...safe } = user; return safe; }
 }
+

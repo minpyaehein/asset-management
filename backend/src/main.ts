@@ -35,6 +35,7 @@ async function bootstrap() {
       "Accept",
       "Content-Type",
       "Authorization",
+      "X-User-Id",
     ],
     exposedHeaders: ["Content-Disposition"],
     credentials: true,

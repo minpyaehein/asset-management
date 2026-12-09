@@ -33,6 +33,7 @@ export class DashboardService {
 
   async summary(userId: number) {
     const { role, permissions, dashboardAccess } = await this.getAccess(userId);
+    const assetPermission = permissions.find((permission) => ["Assets & Hardware", "Assets"].includes(permission.module));
     const canViewAssets = permissions.some(
       (permission) =>
         ["Assets & Hardware", "Assets"].includes(permission.module) &&
@@ -123,3 +124,4 @@ export class DashboardService {
       : "All";
   }
 }
+

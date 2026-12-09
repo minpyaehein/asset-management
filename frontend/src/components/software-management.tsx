@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import Master from "./master";
+import AssignedUserSelect from "./assigned-user-select";
 
 type Tab = "licenses" | "installations";
 type Permission = {
@@ -378,8 +379,8 @@ export default function SoftwareManagement() {
   function resetForm(targetTab: Tab = tab, close = false) {
     setForm(
       targetTab === "installations" && currentUserName
-        ? { installedBy: currentUserName }
-        : {},
+        ? { installedBy: currentUserName, assignedUserId: "" }
+        : { assignedUserId: "" },
     );
     setFieldErrors({});
     setEditingId(null);
@@ -395,6 +396,7 @@ export default function SoftwareManagement() {
   function editRow(row: Row) {
     if (!canEdit) return setError("Edit permission is required.");
     const next: Record<string, string> = {};
+    next.assignedUserId = row.assignedUserId == null ? "" : String(row.assignedUserId);
     current.fields.forEach(({ key }) => {
       next[key] = row[key] == null ? "" : String(row[key]);
     });
@@ -459,7 +461,9 @@ export default function SoftwareManagement() {
     }
     setSaving(true);
     try {
-      const payload: Record<string, string | number | null> = {};
+      const payload: Record<string, string | number | null> = {
+        assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
+      };
       current.fields.forEach((field) => {
         const value = form[field.key]?.trim() ?? "";
         payload[field.key] =
@@ -738,6 +742,11 @@ export default function SoftwareManagement() {
             <div className="panel-body">
               <form onSubmit={save} noValidate>
                 <div className="software-form-grid">
+                    <AssignedUserSelect
+                      value={form.assignedUserId ?? ""}
+                      onChange={(assignedUserId) => updateField("assignedUserId", assignedUserId)}
+                      disabled={saving}
+                    />
                   {current.fields.map((field) => {
                     const invalid = Boolean(fieldErrors[field.key]);
                     const errorId = `${field.key}-error`;

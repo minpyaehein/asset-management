@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+﻿import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, Repository } from "typeorm";
+import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { CreateRoleDto, RolePermissionDto } from "./dto/create-role.dto";
@@ -20,12 +21,14 @@ export class RolesService {
   constructor(
     @InjectRepository(Role) private readonly rolesRepository: Repository<Role>,
     @InjectRepository(RolePermission) private readonly permissionsRepository: Repository<RolePermission>,
-    private readonly dataSource: DataSource,
+    private readonly scope: AccessScopeService,
+      private readonly dataSource: DataSource,
     private readonly auditLogs: AuditLogsService,
     private readonly notifications: NotificationsService,
   ) {}
 
-  findAll(): Promise<Role[]> {
+  async findAll(actorId:number): Promise<Role[]> {
+    await this.scope.permission(actorId,"Role Management");
     return this.rolesRepository.find({ relations: { permissions: true }, order: { createdAt: "DESC", id: "DESC" } });
   }
 
@@ -35,6 +38,8 @@ export class RolesService {
     return role;
   }
 
+
+  async findOneScoped(id:number,actorId:number){await this.scope.permission(actorId,"Role Management");return this.findOne(id);}
   async create(dto: CreateRoleDto, actorId: number | null): Promise<Role> {
     this.validateModules(dto.permissions);
     await this.ensureUniqueName(dto.name);
@@ -98,4 +103,7 @@ export class RolesService {
     if (await query.getOne()) throw new ConflictException("A role with this name already exists.");
   }
 }
+
+
+
 

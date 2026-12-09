@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   type FormEvent,
@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import Master from "./master";
+import AssignedUserSelect from "./assigned-user-select";
 
 type AssetStatus =
   | "Active"
@@ -30,6 +31,7 @@ type AssetPermission = {
 
 type Asset = {
   id: number;
+  assignedUserId: number | null;
   assetTag: string;
   category: string;
   brand: string | null;
@@ -47,6 +49,7 @@ type Asset = {
 };
 
 type AssetForm = {
+  assignedUserId: string;
   assetTag: string;
   category: string;
   brand: string;
@@ -98,6 +101,7 @@ const statuses: AssetStatus[] = [
 
 function emptyForm(): AssetForm {
   return {
+    assignedUserId: "",
     assetTag: "",
     category: "",
     brand: "",
@@ -337,6 +341,7 @@ export default function Assets() {
     }
 
     setForm({
+      assignedUserId: asset.assignedUserId ? String(asset.assignedUserId) : "",
       assetTag: asset.assetTag,
       category: asset.category,
       brand: asset.brand ?? "",
@@ -777,6 +782,18 @@ export default function Assets() {
             <div className="panel-body">
               <form onSubmit={saveAsset}>
                 <div className="asset-form-grid">
+                  <div className="asset-field asset-assigned-user-field">
+                    <AssignedUserSelect
+                      value={form.assignedUserId}
+                      onChange={(assignedUserId) =>
+                        setForm((current) => ({
+                          ...current,
+                          assignedUserId,
+                        }))
+                      }
+                      disabled={saving}
+                    />
+                  </div>
                   <div className="asset-field">
                     <label htmlFor="asset-tag">Asset Tag</label>
                     <input
@@ -1160,3 +1177,6 @@ export default function Assets() {
     </Master>
   );
 }
+
+
+

@@ -24,8 +24,8 @@ export class UsersController {
   constructor(private readonly service: UsersService) {}
 
   @Get()
-  findAll() {
-    return this.service.findAll();
+  findAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.findAll(user.id);
   }
 
   @Get("me")
@@ -34,8 +34,8 @@ export class UsersController {
   }
 
   @Get(":id")
-  findOne(@Param("id", ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  findOne(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.findOneScoped(id, user.id);
   }
 
   @Post()
@@ -81,3 +81,4 @@ export class UsersController {
     return this.service.resetPassword(id, user.id, request.ip ?? null);
   }
 }
+

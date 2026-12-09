@@ -22,13 +22,13 @@ export class RolesController {
   constructor(private readonly rolesService: RolesService) {}
 
   @Get()
-  findAll() {
-    return this.rolesService.findAll();
+  findAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.rolesService.findAll(user.id);
   }
 
   @Get(":id")
-  findOne(@Param("id", ParseIntPipe) id: number) {
-    return this.rolesService.findOne(id);
+  findOne(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser) {
+    return this.rolesService.findOneScoped(id, user.id);
   }
 
   @Post()
@@ -57,3 +57,4 @@ export class RolesController {
     return this.rolesService.updateStatus(id, dto.isActive, user.id);
   }
 }
+

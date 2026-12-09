@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   type FormEvent,
@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import Master from "./master";
+import AssignedUserSelect from "./assigned-user-select";
 
 type EmployeeStatus = "Active" | "Inactive";
 type Permission = {
@@ -21,6 +22,7 @@ type Permission = {
 };
 type Employee = {
   id: number;
+  assignedUserId: number | null;
   staffCode: string;
   fullName: string;
   department: string | null;
@@ -33,6 +35,7 @@ type Employee = {
   updatedAt: string;
 };
 type EmployeeForm = {
+  assignedUserId: string;
   staffCode: string;
   fullName: string;
   department: string;
@@ -57,6 +60,7 @@ const PHONE_PATTERN = /^\d+$/;
 
 function emptyForm(): EmployeeForm {
   return {
+    assignedUserId: "",
     staffCode: "",
     fullName: "",
     department: "",
@@ -285,6 +289,7 @@ export default function Employees() {
     }
 
     setForm({
+      assignedUserId: employee.assignedUserId ? String(employee.assignedUserId) : "",
       staffCode: employee.staffCode,
       fullName: employee.fullName,
       department: employee.department ?? "",
@@ -599,7 +604,7 @@ export default function Employees() {
                   type="button"
                   onClick={() => setViewingEmployee(null)}
                 >
-                  ×
+                  Ã—
                 </button>
               </div>
               <div className="employee-detail-grid">
@@ -679,12 +684,17 @@ export default function Employees() {
                 type="button"
                 onClick={closeForm}
               >
-                ×
+                Ã—
               </button>
             </div>
             <div className="panel-body">
               <form onSubmit={saveEmployee}>
                 <div className="employee-form-grid">
+                    <AssignedUserSelect
+                      value={form.assignedUserId}
+                      onChange={(assignedUserId) => setForm((current) => ({ ...current, assignedUserId }))}
+                      disabled={saving}
+                    />
                   {(
                     [
                       ["fullName", "Full Name"],
@@ -855,9 +865,9 @@ export default function Employees() {
                           </div>
                         </div>
                       </td>
-                      <td>{employee.department || "—"}</td>
-                      <td>{employee.jobTitle || "—"}</td>
-                      <td>{employee.email || "—"}</td>
+                      <td>{employee.department || "â€”"}</td>
+                      <td>{employee.jobTitle || "â€”"}</td>
+                      <td>{employee.email || "â€”"}</td>
                       <td>
                         <span
                           className={`employee-status ${employee.status.toLowerCase()}`}
@@ -960,3 +970,5 @@ export default function Employees() {
     </Master>
   );
 }
+
+
