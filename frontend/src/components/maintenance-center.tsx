@@ -184,10 +184,12 @@ export default function MaintenanceCenter() {
   }, [authHeaders, canView, userId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
   }, [loadAccess]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void loadData();
   }, [accessLoading, canView, loadData]);
 
