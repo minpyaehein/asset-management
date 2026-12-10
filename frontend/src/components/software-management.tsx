@@ -46,6 +46,7 @@ type AssetResponse = {
   product?: string | null;
   model?: string | null;
   isActive: boolean;
+  status?: string | null;
 };
 type Field = {
   key: string;
@@ -220,7 +221,15 @@ export default function SoftwareManagement() {
             : [];
       setAssets(
         loaded
-          .filter((asset) => asset.isActive !== false && asset.assetTag?.trim())
+          .filter((asset) => {
+            const status = String(asset.status ?? "").trim().toLowerCase();
+            return (
+              asset.isActive !== false &&
+              Boolean(asset.assetTag?.trim()) &&
+              status !== "inactive" &&
+              status !== "retired"
+            );
+          })
           .sort((a, b) =>
             a.assetTag.localeCompare(b.assetTag, undefined, {
               numeric: true,
@@ -672,7 +681,7 @@ export default function SoftwareManagement() {
                   </p>
                 </div>
                 <button type="button" onClick={() => setViewingRow(null)}>
-                  Ã—
+                  x
                 </button>
               </header>
               <div className="software-detail-grid">
@@ -996,7 +1005,7 @@ export default function SoftwareManagement() {
                               ? "Unlimited"
                               : String(row.seats)
                           ) : (
-                            String(row[field.key] ?? "") || "â€”"
+                            String(row[field.key] ?? "") || "-"
                           )}
                         </td>
                       ))}

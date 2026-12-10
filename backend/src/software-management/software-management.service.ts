@@ -6,6 +6,7 @@
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { QueryFailedError, Repository } from "typeorm";
+import { Asset, AssetStatus } from "../assets/entities/asset.entity";
 import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { CreateSoftwareRecordDto } from "./dto/create-software-record.dto";
@@ -42,6 +43,7 @@ export class SoftwareManagementService {
     this.validate(type, dto);
       const assignedUserId=await this.scope.activeAssignee(dto.assignedUserId??actorId);
     if (type === SoftwareRecordType.INSTALLATION) {
+      await this.validateInstallationAsset(dto.assetTag);
       await this.validateInstallationLicense(dto);
     }
 
@@ -123,6 +125,9 @@ export class SoftwareManagementService {
 
     this.validate(type, merged);
     if (type === SoftwareRecordType.INSTALLATION) {
+      if (dto.assetTag !== undefined && dto.assetTag !== existing.assetTag) {
+        await this.validateInstallationAsset(merged.assetTag);
+      }
       await this.validateInstallationLicense(merged, id);
     }
 
@@ -236,6 +241,23 @@ export class SoftwareManagementService {
       throw new ForbiddenException(`Software & Warranty ${action} permission is required.`);
     }
     return permission;
+  }
+
+  private async validateInstallationAsset(assetTag: string | null | undefined): Promise<void> {
+    const tag = this.text(assetTag);
+    if (!tag) return; // Required-field validation handles missing asset tags.
+
+    const asset = await this.repository.manager.getRepository(Asset).findOne({
+      where: { assetTag: tag },
+    });
+    if (!asset) {
+      throw new BadRequestException("The selected asset tag does not exist.");
+    }
+    if (asset.status === AssetStatus.INACTIVE || asset.status === AssetStatus.RETIRED) {
+      throw new BadRequestException(
+        "Inactive or retired assets cannot be selected for software installations.",
+      );
+    }
   }
 
   private async validateInstallationLicense(
