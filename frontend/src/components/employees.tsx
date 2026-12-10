@@ -150,7 +150,7 @@ export default function Employees() {
       const role = roleBody as RoleResponse;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
       setUserId(user.id);
-
+      
       setPermission(role.permissions.find((item) => item.module === "Employees") ?? null);
     } catch (value) {
       setPermission(null);
@@ -329,6 +329,9 @@ export default function Employees() {
     if (normalizedPhone && !PHONE_PATTERN.test(normalizedPhone)) {
       return setError("Phone number can contain digits only.");
     }
+    if (normalizedPhone.length > 20) {
+      return setError("Phone number cannot exceed 20 digits.");
+    }
 
     setSaving(true);
     setError("");
@@ -341,7 +344,6 @@ export default function Employees() {
           method: creating ? "POST" : "PATCH",
           headers: headers(true),
           body: JSON.stringify({
-            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
             fullName: normalizedFullName,
             department: form.department.trim() || null,
             email: form.email.trim() || null,
@@ -691,26 +693,11 @@ export default function Employees() {
             <div className="panel-body">
               <form onSubmit={saveEmployee}>
                 <div className="employee-form-grid">
-                  <div
-                    className="employee-field employee-assigned-user-field"
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "flex-start",
-                      minWidth: 0,
-                    }}
-                  >
                     <AssignedUserSelect
                       value={form.assignedUserId}
-                      onChange={(assignedUserId) =>
-                        setForm((current) => ({
-                          ...current,
-                          assignedUserId,
-                        }))
-                      }
+                      onChange={(assignedUserId) => setForm((current) => ({ ...current, assignedUserId }))}
                       disabled={saving}
                     />
-                  </div>
                   {(
                     [
                       ["fullName", "Full Name"],
@@ -728,7 +715,7 @@ export default function Employees() {
                         type={key === "email" ? "email" : "text"}
                         value={form[key]}
                         maxLength={
-                          key === "email" ? 180 : key === "phone" ? 50 : 150
+                          key === "email" ? 180 : key === "phone" ? 20 : 150
                         }
                         inputMode={key === "phone" ? "numeric" : undefined}
                         autoComplete={key === "phone" ? "tel" : undefined}
@@ -742,7 +729,7 @@ export default function Employees() {
                         onChange={(event) => {
                           const value =
                             key === "phone"
-                              ? event.target.value.replace(/\D/g, "")
+                              ? event.target.value.replace(/\D/g, "").slice(0, 20)
                               : key === "fullName"
                                 ? event.target.value.replace(
                                   /[^\p{L}\p{M} ]/gu,
@@ -881,9 +868,9 @@ export default function Employees() {
                           </div>
                         </div>
                       </td>
-                      <td>{employee.department || "â€”"}</td>
-                      <td>{employee.jobTitle || "â€”"}</td>
-                      <td>{employee.email || "â€”"}</td>
+                      <td>{employee.department || "—"}</td>
+                      <td>{employee.jobTitle || "—"}</td>
+                      <td>{employee.email || "—"}</td>
                       <td>
                         <span
                           className={`employee-status ${employee.status.toLowerCase()}`}
@@ -986,6 +973,5 @@ export default function Employees() {
     </Master>
   );
 }
-
 
 

@@ -39,7 +39,7 @@ export class CreateEmployeeDto {
   @IsOptional()
   @Transform(emptyToNull)
   @IsString()
-  @MaxLength(50)
+  @MaxLength(20, { message: "Phone number cannot exceed 20 digits." })
   @Matches(/^\d+$/, {
     message: "Phone number can contain digits only.",
   })
