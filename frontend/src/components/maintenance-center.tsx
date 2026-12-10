@@ -27,7 +27,7 @@ type Role = {
   permissions: Permission[];
 };
 type User = { id: number; roleId: number; status: "Active" | "Inactive" };
-type Asset = { id: number; assetTag: string };
+type Asset = { id: number; assetTag: string; status: string };
 type Row = {
   assignedUserId: number | null;
   id: number;
@@ -174,7 +174,7 @@ export default function MaintenanceCenter() {
       }
 
       setRows(Array.isArray(body) ? body : []);
-      setAssets(Array.isArray(assetBody) ? assetBody : []);
+      setAssets(Array.isArray(assetBody) ? (assetBody as Asset[]).filter((asset) => asset.status !== "Inactive" && asset.status !== "Retired") : []);
     } catch (value) {
       setError(
         value instanceof Error
@@ -184,7 +184,7 @@ export default function MaintenanceCenter() {
     } finally {
       setLoading(false);
     }
-  }, [canView, tab, userId]);
+  }, [authHeaders, canView, tab, userId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -228,6 +228,7 @@ export default function MaintenanceCenter() {
   const start = (currentPage - 1) * PAGE_SIZE;
   const pageRows = visible.slice(start, start + PAGE_SIZE);
   const filterOptions = [
+    ...(tab === "history" ? ["Preventive"] : []),
     ...new Set(
       rows.flatMap((row) => [row.type, row.status].filter(Boolean) as string[]),
     ),
@@ -525,7 +526,7 @@ export default function MaintenanceCenter() {
                   <h2>{viewing.recordCode}</h2>
                   <p>{viewing.assetTag}</p>
                 </div>
-                <button onClick={() => setViewing(null)}>×</button>
+                <button onClick={() => setViewing(null)} aria-label="Close">x</button>
               </header>
               <div className="maintenance-detail-grid">
                 {[
@@ -588,7 +589,7 @@ export default function MaintenanceCenter() {
                   information.
                 </p>
               </div>
-              <button onClick={closeForm}>×</button>
+              <button onClick={closeForm} aria-label="Close">x</button>
             </div>
             <div className="panel-body">
               <form onSubmit={save}>
@@ -804,15 +805,15 @@ export default function MaintenanceCenter() {
                       <td>{row.assetTag}</td>
                       <td>{row.type}</td>
                       <td>{row.date}</td>
-                      <td>{row.technician || "—"}</td>
+                      <td>{row.technician || "-"}</td>
                       <td>
                         {tab === "planner"
-                          ? row.status || "—"
+                          ? row.status || "-"
                           : row.cost
                             ? `$${Number(row.cost).toFixed(2)}`
-                            : "—"}
+                            : "-"}
                       </td>
-                      <td>{row.detail || "—"}</td>
+                      <td>{row.detail || "-"}</td>
                       <td>
                         <div className="table-actions">
                           <button
