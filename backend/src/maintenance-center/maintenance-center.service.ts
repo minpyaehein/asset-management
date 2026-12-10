@@ -10,7 +10,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
-import { Asset } from "../assets/entities/asset.entity";
+import { Asset, AssetStatus } from "../assets/entities/asset.entity";
 import { RolePermission } from "../roles/entities/role-permission.entity";
 import { Role } from "../roles/entities/role.entity";
 import { User } from "../users/entities/user.entity";
@@ -246,6 +246,9 @@ export class MaintenanceCenterService {
       .getOne();
 
     if (!asset) throw new NotFoundException("Selected asset was not found.");
+    if ([AssetStatus.INACTIVE, AssetStatus.RETIRED].includes(asset.status)) {
+      throw new BadRequestException("Inactive or retired assets cannot be selected for maintenance.");
+    }
   }
 
   private async ensureUnique(recordCode: string, excludedId?: number) {

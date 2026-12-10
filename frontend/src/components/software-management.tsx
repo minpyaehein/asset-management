@@ -90,7 +90,7 @@ const config: Record<
       { key: "assetTag", label: "Asset Tag", type: "asset-select" },
       { key: "license", label: "License", type: "license-select" },
       { key: "installedDate", label: "Installed Date", type: "date" },
-      { key: "installedBy", label: "Installed By", optional: true },
+      { key: "installedBy", label: "Installed By" },
       { key: "notes", label: "Notes", optional: true },
     ],
   },
@@ -672,7 +672,7 @@ export default function SoftwareManagement() {
                   </p>
                 </div>
                 <button type="button" onClick={() => setViewingRow(null)}>
-                  ×
+                  Ã—
                 </button>
               </header>
               <div className="software-detail-grid">
@@ -996,7 +996,7 @@ export default function SoftwareManagement() {
                               ? "Unlimited"
                               : String(row.seats)
                           ) : (
-                            String(row[field.key] ?? "") || "—"
+                            String(row[field.key] ?? "") || "â€”"
                           )}
                         </td>
                       ))}

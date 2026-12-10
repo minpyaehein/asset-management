@@ -318,9 +318,9 @@ export class SoftwareManagementService {
     }
 
     if (type === SoftwareRecordType.INSTALLATION) {
-      if (!this.text(dto.assetTag) || !this.text(dto.license) || !dto.installedDate) {
+      if (!this.text(dto.assetTag) || !this.text(dto.license) || !dto.installedDate || !this.text(dto.installedBy)) {
         throw new BadRequestException(
-          "Asset tag, license, and installed date are required.",
+          "Asset tag, license, installed date, and installed by are required.",
         );
       }
     }
@@ -383,6 +383,3 @@ export class SoftwareManagementService {
     throw error;
   }
 }
-
-
-
