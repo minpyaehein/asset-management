@@ -11,7 +11,6 @@ import { CheckinCheckoutModule } from './checkin-checkout/checkin-checkout.modul
 import { SoftwareManagementModule } from './software-management/software-management.module';
 import { AssetTransferModule } from './asset-transfer/asset-transfer.module';
 import { AcknowledgementsModule } from './acknowledgements/acknowledgements.module';
-import { AssetDisposalsModule } from './asset-disposals/asset-disposals.module';
 import { MaintenanceCenterModule } from './maintenance-center/maintenance-center.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { NotificationsModule } from "./notifications/notifications.module";
@@ -55,14 +54,11 @@ import {
     SoftwareManagementModule,
     AssetTransferModule,
     AcknowledgementsModule,
-    AssetDisposalsModule,
     MaintenanceCenterModule,
     AuditLogsModule,
     NotificationsModule,
     DashboardModule,
-    ReportsModule,
-
-  ],
+    ReportsModule],
 })
 export class AppModule {}
 

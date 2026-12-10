@@ -92,14 +92,6 @@ const quickAccessItems: QuickAccessItem[] = [
     module: "Acknowledgement",
   },
   {
-    label: "Asset Disposal",
-    description: "Manage disposal requests",
-    href: "/asset-disposal",
-    icon: "⌫",
-    section: "inventory",
-    module: "Asset Disposal",
-  },
-  {
     label: "Maintenance Center",
     description: "Plan asset maintenance",
     href: "/maintenance-center",

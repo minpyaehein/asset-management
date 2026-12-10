@@ -38,14 +38,19 @@ export class MaintenanceCenterService {
     private readonly auditLogs: AuditLogsService,
   ) {}
 
-  async findAll(tab: MaintenanceTab, userId: number) {
+  async findAll(tab: string | undefined, userId: number) {
     const permission = await this.getPermission(userId);
     if (!permission.canView) {
       throw new ForbiddenException("View permission is required.");
     }
 
+    const where = {
+      ...(tab ? { tab } : {}),
+      ...this.accessScope.where(permission.access, userId),
+    };
+
     return this.repository.find({
-      where: { tab, ...this.accessScope.where(permission.access, userId) },
+      where,
       order: { date: "DESC", id: "DESC" },
     });
   }
@@ -71,39 +76,36 @@ export class MaintenanceCenterService {
       throw new ForbiddenException("Add permission is required.");
     }
 
-    this.validateTabFields(dto);
+    if (dto.cost != null && dto.cost < 0) {
+      throw new BadRequestException("Maintenance cost cannot be negative.");
+    }
+
     await this.ensureAsset(dto.assetTag);
 
     const assignedUserId = await this.accessScope.activeAssignee(
       dto.assignedUserId ?? actorId,
     );
+    const tabValue = dto.tab?.trim() || MaintenanceTab.MAINTENANCE;
 
-    // The primary key comes from PostgreSQL's sequence. Generate the public
-    // code from that key in the same transaction, so concurrent requests
-    // cannot receive the same code. The temporary code is never committed.
     const saved = await this.repository.manager.transaction(async (manager) => {
       const created = await manager.save(
         MaintenanceRecord,
         manager.create(MaintenanceRecord, {
           recordCode: `TMP-${randomUUID()}`,
-          tab: dto.tab,
+          tab: tabValue,
           assetTag: dto.assetTag.trim(),
           type: dto.type.trim(),
           date: dto.date,
           technician: this.text(dto.technician),
-          status: dto.tab === MaintenanceTab.PLANNER ? this.text(dto.status) : null,
-          cost:
-            dto.tab === MaintenanceTab.HISTORY && dto.cost != null
-              ? dto.cost.toFixed(2)
-              : null,
+          status: this.text(dto.status),
+          cost: dto.cost != null ? dto.cost.toFixed(2) : null,
           detail: this.text(dto.detail),
           isActive: true,
           createdByUserId: actorId,
           assignedUserId,
         }),
       );
-      const prefix = dto.tab === MaintenanceTab.PLANNER ? "PLAN" : "MNT";
-      created.recordCode = `${prefix}-${String(created.id).padStart(6, "0")}`;
+      created.recordCode = `MNT-${String(created.id).padStart(6, "0")}`;
       return manager.save(MaintenanceRecord, created);
     });
 
@@ -134,47 +136,31 @@ export class MaintenanceCenterService {
 
     const existing = await this.findOne(id, actorId);
     const before = { ...existing };
-    const merged = { ...existing, ...dto } as CreateMaintenanceRecordDto;
 
-    this.validateTabFields(merged);
+    if (dto.cost != null && dto.cost < 0) {
+      throw new BadRequestException("Maintenance cost cannot be negative.");
+    }
 
     if (dto.assetTag !== undefined) {
       await this.ensureAsset(dto.assetTag);
     }
 
-    if (dto.tab !== undefined && dto.tab !== existing.tab) {
-      throw new BadRequestException("Maintenance tab cannot be changed.");
-    }
-    const effectiveTab = existing.tab;
+    const assignedUserId =
+      dto.assignedUserId === undefined
+        ? undefined
+        : await this.accessScope.activeAssignee(dto.assignedUserId);
 
-    const assignedUserId = dto.assignedUserId === undefined ? undefined : await this.accessScope.activeAssignee(dto.assignedUserId);
     await this.repository.update(id, {
       ...(assignedUserId !== undefined ? { assignedUserId } : {}),
-      ...(dto.assetTag !== undefined
-        ? { assetTag: dto.assetTag.trim() }
-        : {}),
+      ...(dto.assetTag !== undefined ? { assetTag: dto.assetTag.trim() } : {}),
       ...(dto.type !== undefined ? { type: dto.type.trim() } : {}),
       ...(dto.date !== undefined ? { date: dto.date } : {}),
       ...(dto.technician !== undefined
         ? { technician: this.text(dto.technician) }
         : {}),
-      ...(dto.status !== undefined || effectiveTab === MaintenanceTab.HISTORY
-        ? {
-            status:
-              effectiveTab === MaintenanceTab.PLANNER
-                ? this.text(dto.status ?? existing.status)
-                : null,
-          }
-        : {}),
-      ...(dto.cost !== undefined || effectiveTab === MaintenanceTab.PLANNER
-        ? {
-            cost:
-              effectiveTab === MaintenanceTab.HISTORY && dto.cost != null
-                ? dto.cost.toFixed(2)
-                : effectiveTab === MaintenanceTab.HISTORY
-                  ? existing.cost
-                  : null,
-          }
+      ...(dto.status !== undefined ? { status: this.text(dto.status) } : {}),
+      ...(dto.cost !== undefined
+        ? { cost: dto.cost != null ? dto.cost.toFixed(2) : null }
         : {}),
       ...(dto.detail !== undefined ? { detail: this.text(dto.detail) } : {}),
     });
@@ -227,16 +213,6 @@ export class MaintenanceCenterService {
     return updated;
   }
 
-  private validateTabFields(dto: CreateMaintenanceRecordDto) {
-    if (dto.tab === MaintenanceTab.PLANNER && !this.text(dto.status)) {
-      throw new BadRequestException("Planner status is required.");
-    }
-
-    if (dto.tab === MaintenanceTab.HISTORY && dto.cost != null && dto.cost < 0) {
-      throw new BadRequestException("Maintenance cost cannot be negative.");
-    }
-  }
-
   private async ensureAsset(assetTag: string) {
     const asset = await this.assetsRepository
       .createQueryBuilder("asset")
@@ -270,6 +246,7 @@ export class MaintenanceCenterService {
   private getPermission(userId: number) {
     return this.accessScope.permission(userId, "Maintenance Center");
   }
+
   private text(value: string | null | undefined): string | null {
     const normalized = value?.trim();
     return normalized ? normalized : null;

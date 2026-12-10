@@ -168,7 +168,7 @@ export default function AssetTransfer() {
       });
       const assetBody = await assetResponse.json().catch(() => null);
       if (!assetResponse.ok) throw new Error(assetBody?.message);
-      setAssets(Array.isArray(assetBody) ? assetBody : []);
+      setAssets(Array.isArray(assetBody) ? assetBody.filter((asset: { status?: string }) => asset.status !== "Retired") : []);
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load transfers.");
@@ -419,7 +419,7 @@ export default function AssetTransfer() {
                   <h2>{view.transferId}</h2>
                   <p>{view.assetTag || "No asset tag"}</p>
                 </div>
-                <button onClick={() => setView(null)}>�</button>
+                <button onClick={() => setView(null)}>x</button>
               </header>
               <div className="transfer-route">
                 <div>

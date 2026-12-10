@@ -10,7 +10,7 @@ import {
 import AssignedUserSelect from "./assigned-user-select";
 import Master from "./master";
 
-type Tab = "planner" | "history";
+type ViewMode = "maintenance" | "create";
 type Permission = {
   module: string;
   access: "Own Only" | "Assigned" | "All";
@@ -32,7 +32,7 @@ type Row = {
   assignedUserId: number | null;
   id: number;
   recordCode: string;
-  tab: Tab;
+  tab?: string;
   assetTag: string;
   type: string;
   date: string;
@@ -59,37 +59,27 @@ type FormState = {
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 
-const makeForm = (tab: Tab): FormState => ({
+const makeForm = (): FormState => ({
   assignedUserId: "",
   recordCode: "",
   assetTag: "",
-  type: tab === "planner" ? "Preventive" : "Repair",
+  type: "Preventive",
   date: "",
   technician: "",
-  status: tab === "planner" ? "Scheduled" : "",
+  status: "Scheduled",
   cost: "",
   detail: "",
 });
 
-function sessionId() {
-  const id = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      0,
-  );
-  return Number.isFinite(id) && id > 0 ? id : null;
-}
-
 export default function MaintenanceCenter() {
   const [userId, setUserId] = useState<number | null>(null);
   const [permission, setPermission] = useState<Permission | null>(null);
-  const [tab, setTab] = useState<Tab>("planner");
+  const [view, setView] = useState<ViewMode>("maintenance");
   const [rows, setRows] = useState<Row[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
-  const [form, setForm] = useState<FormState>(() => makeForm("planner"));
+  const [form, setForm] = useState<FormState>(() => makeForm());
   const [editingId, setEditingId] = useState<number | null>(null);
   const [viewing, setViewing] = useState<Row | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
   const [accessLoading, setAccessLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -114,6 +104,7 @@ export default function MaintenanceCenter() {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
   }, []);
+
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
@@ -137,7 +128,6 @@ export default function MaintenanceCenter() {
       const role = roleBody as Role;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
       setUserId(user.id);
-      
       setPermission(role.permissions.find((item) => item.module === "Maintenance Center") ?? null);
     } catch (value) {
       setPermission(null);
@@ -146,6 +136,7 @@ export default function MaintenanceCenter() {
       setAccessLoading(false);
     }
   }, []);
+
   const loadData = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -158,7 +149,7 @@ export default function MaintenanceCenter() {
     try {
       const headers = authHeaders();
       const [recordsResponse, assetsResponse] = await Promise.all([
-        fetch(`${API_URL}/maintenance-center?tab=${tab}`, {
+        fetch(`${API_URL}/maintenance-center`, {
           headers,
           cache: "no-store",
         }),
@@ -174,7 +165,13 @@ export default function MaintenanceCenter() {
       }
 
       setRows(Array.isArray(body) ? body : []);
-      setAssets(Array.isArray(assetBody) ? (assetBody as Asset[]).filter((asset) => asset.status !== "Inactive" && asset.status !== "Retired") : []);
+      setAssets(
+        Array.isArray(assetBody)
+          ? (assetBody as Asset[]).filter(
+              (asset) => asset.status !== "Inactive" && asset.status !== "Retired",
+            )
+          : [],
+      );
     } catch (value) {
       setError(
         value instanceof Error
@@ -184,15 +181,13 @@ export default function MaintenanceCenter() {
     } finally {
       setLoading(false);
     }
-  }, [authHeaders, canView, tab, userId]);
+  }, [authHeaders, canView, userId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
   }, [loadAccess]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void loadData();
   }, [accessLoading, canView, loadData]);
 
@@ -228,27 +223,17 @@ export default function MaintenanceCenter() {
   const start = (currentPage - 1) * PAGE_SIZE;
   const pageRows = visible.slice(start, start + PAGE_SIZE);
   const filterOptions = [
-    ...(tab === "history" ? ["Preventive"] : []),
     ...new Set(
       rows.flatMap((row) => [row.type, row.status].filter(Boolean) as string[]),
     ),
   ];
 
-  function changeTab(next: Tab) {
-    setTab(next);
-    setPage(1);
-    setSearch("");
-    setFilter("");
-    setForm(makeForm(next));
-    setEditingId(null);
-    setFormOpen(false);
-  }
-
   function openCreate() {
     if (!canAdd) return setError("Add permission is required.");
-    setForm(makeForm(tab));
+    setError("");
+    setForm(makeForm());
     setEditingId(null);
-    setFormOpen(true);
+    setView("create");
   }
 
   function openEdit(row: Row) {
@@ -260,20 +245,20 @@ export default function MaintenanceCenter() {
       type: row.type,
       date: row.date.slice(0, 10),
       technician: row.technician ?? "",
-      status: row.status ?? "",
+      status: row.status ?? "Scheduled",
       cost: row.cost ?? "",
       detail: row.detail ?? "",
     });
     setEditingId(row.id);
     setViewing(null);
-    setFormOpen(true);
+    setView("create");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function closeForm() {
-    setForm(makeForm(tab));
+    setForm(makeForm());
     setEditingId(null);
-    setFormOpen(false);
+    setView("maintenance");
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -299,13 +284,12 @@ export default function MaintenanceCenter() {
           headers: authHeaders(true),
           body: JSON.stringify({
             assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
-                        tab,
             assetTag: form.assetTag,
             type: form.type,
             date: form.date,
             technician: form.technician.trim() || null,
-            status: tab === "planner" ? form.status.trim() || null : null,
-            cost: tab === "history" && form.cost ? Number(form.cost) : null,
+            status: form.status.trim() || null,
+            cost: form.cost ? Number(form.cost) : null,
             detail: form.detail.trim() || null,
           }),
         },
@@ -379,33 +363,24 @@ export default function MaintenanceCenter() {
 
   function exportCsv() {
     if (!canExport) return setError("Export permission is required.");
-    const headers =
-      tab === "planner"
-        ? [
-            "Plan ID",
-            "Asset Tag",
-            "Type",
-            "Date",
-            "Technician",
-            "Status",
-            "Notes",
-          ]
-        : [
-            "Record ID",
-            "Asset Tag",
-            "Type",
-            "Date",
-            "Technician",
-            "Cost",
-            "Outcome",
-          ];
+    const headers = [
+      "Record ID",
+      "Asset Tag",
+      "Type",
+      "Date",
+      "Technician",
+      "Status",
+      "Cost",
+      "Details",
+    ];
     const data = visible.map((row) => [
       row.recordCode,
       row.assetTag,
       row.type,
       row.date,
       row.technician ?? "",
-      tab === "planner" ? (row.status ?? "") : (row.cost ?? ""),
+      row.status ?? "",
+      row.cost ?? "",
       row.detail ?? "",
     ]);
     const csv = [headers, ...data]
@@ -416,7 +391,7 @@ export default function MaintenanceCenter() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `maintenance-${tab}.csv`;
+    link.download = "maintenance.csv";
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -456,17 +431,17 @@ export default function MaintenanceCenter() {
           <div>
             <div className="eyebrow">Maintenance workspace</div>
             <h1>Maintenance Center</h1>
-            <p>Plan upcoming work and review maintenance history.</p>
+            <p>View and create asset maintenance records.</p>
           </div>
           <div className="button-row">
-            {canExport && (
-              <button className="btn" onClick={exportCsv}>
-                Export Current Tab
+            {canExport && view === "maintenance" && (
+              <button className="btn" type="button" onClick={exportCsv}>
+                Export CSV
               </button>
             )}
-            {canAdd && !formOpen && (
-              <button className="btn primary" onClick={openCreate}>
-                Add {tab === "planner" ? "Plan" : "History Record"}
+            {canAdd && view === "maintenance" && (
+              <button className="btn primary" type="button" onClick={openCreate}>
+                Create Maintenance
               </button>
             )}
           </div>
@@ -476,40 +451,6 @@ export default function MaintenanceCenter() {
         {success && (
           <div className="maintenance-message success">{success}</div>
         )}
-
-        <div className="maintenance-stats">
-          <article>
-            <span>Total</span>
-            <strong>{statistics.total}</strong>
-          </article>
-          <article>
-            <span>Scheduled</span>
-            <strong>{statistics.scheduled}</strong>
-          </article>
-          <article>
-            <span>In Progress</span>
-            <strong>{statistics.inProgress}</strong>
-          </article>
-          <article>
-            <span>Completed</span>
-            <strong>{statistics.completed}</strong>
-          </article>
-        </div>
-
-        <div className="tab-bar">
-          <button
-            className={`tab-button${tab === "planner" ? " active" : ""}`}
-            onClick={() => changeTab("planner")}
-          >
-            Maintenance Planner
-          </button>
-          <button
-            className={`tab-button${tab === "history" ? " active" : ""}`}
-            onClick={() => changeTab("history")}
-          >
-            Maintenance History
-          </button>
-        </div>
 
         {viewing && (
           <div
@@ -526,24 +467,21 @@ export default function MaintenanceCenter() {
                   <h2>{viewing.recordCode}</h2>
                   <p>{viewing.assetTag}</p>
                 </div>
-                <button onClick={() => setViewing(null)} aria-label="Close">x</button>
+                <button type="button" onClick={() => setViewing(null)} aria-label="Close">
+                  x
+                </button>
               </header>
               <div className="maintenance-detail-grid">
                 {[
-                  [
-                    "Record Type",
-                    viewing.tab === "planner" ? "Planner" : "History",
-                  ],
                   ["Maintenance Type", viewing.type],
                   ["Date", viewing.date],
                   ["Technician", viewing.technician || "Not provided"],
+                  ["Status", viewing.status || "Not provided"],
                   [
-                    viewing.tab === "planner" ? "Status" : "Cost",
-                    viewing.tab === "planner"
-                      ? viewing.status || "Not provided"
-                      : viewing.cost
-                        ? `$${Number(viewing.cost).toFixed(2)}`
-                        : "Not provided",
+                    "Cost",
+                    viewing.cost
+                      ? `$${Number(viewing.cost).toFixed(2)}`
+                      : "Not provided",
                   ],
                   ["Record Status", viewing.isActive ? "Active" : "Inactive"],
                 ].map(([label, value]) => (
@@ -553,17 +491,18 @@ export default function MaintenanceCenter() {
                   </div>
                 ))}
                 <div className="wide">
-                  <span>{viewing.tab === "planner" ? "Notes" : "Outcome"}</span>
+                  <span>Details</span>
                   <strong>{viewing.detail || "Not provided"}</strong>
                 </div>
               </div>
               <footer>
-                <button className="btn" onClick={() => setViewing(null)}>
+                <button className="btn" type="button" onClick={() => setViewing(null)}>
                   Close
                 </button>
                 {canEdit && (
                   <button
                     className="btn primary"
+                    type="button"
                     disabled={!viewing.isActive}
                     onClick={() => openEdit(viewing)}
                   >
@@ -575,21 +514,23 @@ export default function MaintenanceCenter() {
           </div>
         )}
 
-        {formOpen && (
+        {view === "create" ? (
           <section className="panel">
             <div className="panel-head maintenance-editor-head">
               <div>
                 <h2>
                   {editingId === null
-                    ? `Add New ${tab === "planner" ? "Maintenance Plan" : "Maintenance Record"}`
-                    : "Edit Maintenance Record"}
+                    ? "Create Maintenance"
+                    : "Edit Maintenance"}
                 </h2>
                 <p>
                   Enter asset, schedule, technician, and maintenance
                   information.
                 </p>
               </div>
-              <button onClick={closeForm} aria-label="Close">x</button>
+              <button type="button" onClick={closeForm} aria-label="Close">
+                x
+              </button>
             </div>
             <div className="panel-body">
               <form onSubmit={save}>
@@ -666,43 +607,40 @@ export default function MaintenanceCenter() {
                       }
                     />
                   </label>
-                  {tab === "planner" ? (
-                    <label>
-                      Status
-                      <select
-                        value={form.status}
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            status: event.target.value,
-                          }))
-                        }
-                      >
-                        <option>Scheduled</option>
-                        <option>In Progress</option>
-                        <option>Completed</option>
-                        <option>Cancelled</option>
-                      </select>
-                    </label>
-                  ) : (
-                    <label>
-                      Cost
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={form.cost}
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            cost: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-                  )}
+                  <label>
+                    Status
+                    <select
+                      value={form.status}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          status: event.target.value,
+                        }))
+                      }
+                    >
+                      <option>Scheduled</option>
+                      <option>In Progress</option>
+                      <option>Completed</option>
+                      <option>Cancelled</option>
+                    </select>
+                  </label>
+                  <label>
+                    Cost
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.cost}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          cost: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
                   <label className="wide">
-                    {tab === "planner" ? "Notes" : "Outcome"}
+                    Details
                     <textarea
                       rows={4}
                       maxLength={2000}
@@ -724,180 +662,197 @@ export default function MaintenanceCenter() {
                     {saving
                       ? "Saving..."
                       : editingId === null
-                        ? "Save Record"
-                        : "Update Record"}
+                        ? "Save Maintenance"
+                        : "Update Maintenance"}
                   </button>
                 </div>
               </form>
             </div>
           </section>
-        )}
+        ) : (
+          <>
+            <div className="maintenance-stats">
+              <article>
+                <span>Total</span>
+                <strong>{statistics.total}</strong>
+              </article>
+              <article>
+                <span>Scheduled</span>
+                <strong>{statistics.scheduled}</strong>
+              </article>
+              <article>
+                <span>In Progress</span>
+                <strong>{statistics.inProgress}</strong>
+              </article>
+              <article>
+                <span>Completed</span>
+                <strong>{statistics.completed}</strong>
+              </article>
+            </div>
 
-        <section className="panel">
-          <div className="maintenance-toolbar">
-            <div>
-              <h2>
-                {tab === "planner"
-                  ? "Maintenance Planner Records"
-                  : "Maintenance History Records"}
-              </h2>
-              <p>{visible.length} matching records</p>
-            </div>
-            <div>
-              <input
-                placeholder="Search records"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-              />
-              <select
-                value={filter}
-                onChange={(event) => {
-                  setFilter(event.target.value);
-                  setPage(1);
-                }}
-              >
-                <option value="">All types and statuses</option>
-                {filterOptions.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{tab === "planner" ? "Plan ID" : "Record ID"}</th>
-                  <th>Asset Tag</th>
-                  <th>Type</th>
-                  <th>Date</th>
-                  <th>Technician</th>
-                  <th>{tab === "planner" ? "Status" : "Cost"}</th>
-                  <th>{tab === "planner" ? "Notes" : "Outcome"}</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={8} className="empty-table">
-                      Loading maintenance records...
-                    </td>
-                  </tr>
-                ) : pageRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="empty-table">
-                      No maintenance records found.
-                    </td>
-                  </tr>
-                ) : (
-                  pageRows.map((row) => (
-                    <tr
-                      key={row.id}
-                      className={row.isActive ? "" : "maintenance-inactive"}
-                    >
-                      <td>
-                        <strong>{row.recordCode}</strong>
-                      </td>
-                      <td>{row.assetTag}</td>
-                      <td>{row.type}</td>
-                      <td>{row.date}</td>
-                      <td>{row.technician || "-"}</td>
-                      <td>
-                        {tab === "planner"
-                          ? row.status || "-"
-                          : row.cost
-                            ? `$${Number(row.cost).toFixed(2)}`
-                            : "-"}
-                      </td>
-                      <td>{row.detail || "-"}</td>
-                      <td>
-                        <div className="table-actions">
-                          <button
-                            className="mini-btn view"
-                            onClick={() => setViewing(row)}
-                          >
-                            View
-                          </button>
-                          {canEdit && (
-                            <button
-                              className="mini-btn"
-                              disabled={!row.isActive}
-                              onClick={() => openEdit(row)}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canDeactivate && (
-                            <button
-                              className={
-                                row.isActive
-                                  ? "mini-btn deactivate"
-                                  : "mini-btn activate"
-                              }
-                              disabled={updatingId === row.id}
-                              onClick={() => void toggle(row)}
-                            >
-                              {updatingId === row.id
-                                ? "Updating..."
-                                : row.isActive
-                                  ? "Deactivate"
-                                  : "Activate"}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {visible.length > PAGE_SIZE && (
-            <footer className="maintenance-pagination">
-              <p>
-                Showing {start + 1} to{" "}
-                {Math.min(start + PAGE_SIZE, visible.length)} of{" "}
-                {visible.length}
-              </p>
-              <div>
-                <button
-                  className="btn"
-                  disabled={currentPage === 1}
-                  onClick={() => setPage(currentPage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from(
-                  { length: totalPages },
-                  (_, index) => index + 1,
-                ).map((number) => (
-                  <button
-                    className={
-                      number === currentPage
-                        ? "maintenance-page-number active"
-                        : "maintenance-page-number"
-                    }
-                    key={number}
-                    onClick={() => setPage(number)}
+            <section className="panel">
+              <div className="maintenance-toolbar">
+                <div>
+                  <h2>Maintenance</h2>
+                  <p>{visible.length} matching records</p>
+                </div>
+                <div>
+                  <input
+                    placeholder="Search records"
+                    value={search}
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      setPage(1);
+                    }}
+                  />
+                  <select
+                    value={filter}
+                    onChange={(event) => {
+                      setFilter(event.target.value);
+                      setPage(1);
+                    }}
                   >
-                    {number}
-                  </button>
-                ))}
-                <button
-                  className="btn"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setPage(currentPage + 1)}
-                >
-                  Next
-                </button>
+                    <option value="">All types and statuses</option>
+                    {filterOptions.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            </footer>
-          )}
-        </section>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Record ID</th>
+                      <th>Asset Tag</th>
+                      <th>Type</th>
+                      <th>Date</th>
+                      <th>Technician</th>
+                      <th>Status</th>
+                      <th>Details</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={8} className="empty-table">
+                          Loading maintenance records...
+                        </td>
+                      </tr>
+                    ) : pageRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="empty-table">
+                          No maintenance records found.
+                        </td>
+                      </tr>
+                    ) : (
+                      pageRows.map((row) => (
+                        <tr
+                          key={row.id}
+                          className={row.isActive ? "" : "maintenance-inactive"}
+                        >
+                          <td>
+                            <strong>{row.recordCode}</strong>
+                          </td>
+                          <td>{row.assetTag}</td>
+                          <td>{row.type}</td>
+                          <td>{row.date}</td>
+                          <td>{row.technician || "-"}</td>
+                          <td>{row.status || "-"}</td>
+                          <td>{row.detail || "-"}</td>
+                          <td>
+                            <div className="table-actions">
+                              <button
+                                className="mini-btn view"
+                                type="button"
+                                onClick={() => setViewing(row)}
+                              >
+                                View
+                              </button>
+                              {canEdit && (
+                                <button
+                                  className="mini-btn"
+                                  type="button"
+                                  disabled={!row.isActive}
+                                  onClick={() => openEdit(row)}
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {canDeactivate && (
+                                <button
+                                  className={
+                                    row.isActive
+                                      ? "mini-btn deactivate"
+                                      : "mini-btn activate"
+                                  }
+                                  type="button"
+                                  disabled={updatingId === row.id}
+                                  onClick={() => void toggle(row)}
+                                >
+                                  {updatingId === row.id
+                                    ? "Updating..."
+                                    : row.isActive
+                                      ? "Deactivate"
+                                      : "Activate"}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {visible.length > PAGE_SIZE && (
+                <footer className="maintenance-pagination">
+                  <p>
+                    Showing {start + 1} to{" "}
+                    {Math.min(start + PAGE_SIZE, visible.length)} of{" "}
+                    {visible.length}
+                  </p>
+                  <div>
+                    <button
+                      className="btn"
+                      type="button"
+                      disabled={currentPage === 1}
+                      onClick={() => setPage(currentPage - 1)}
+                    >
+                      Previous
+                    </button>
+                    {Array.from(
+                      { length: totalPages },
+                      (_, index) => index + 1,
+                    ).map((number) => (
+                      <button
+                        className={
+                          number === currentPage
+                            ? "maintenance-page-number active"
+                            : "maintenance-page-number"
+                        }
+                        type="button"
+                        key={number}
+                        onClick={() => setPage(number)}
+                      >
+                        {number}
+                      </button>
+                    ))}
+                    <button
+                      className="btn"
+                      type="button"
+                      disabled={currentPage === totalPages}
+                      onClick={() => setPage(currentPage + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </footer>
+              )}
+            </section>
+          </>
+        )}
       </section>
     </Master>
   );

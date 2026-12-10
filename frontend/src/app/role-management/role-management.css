@@ -9,6 +9,10 @@
   flex-wrap: wrap;
 }
 
+.table-actions {
+  flex-wrap: nowrap;
+}
+
 .role-access-badge {
   padding: 5px 9px;
   border-radius: 999px;
@@ -124,6 +128,10 @@ td {
   border-bottom: 1px solid #e5e7eb;
   text-align: left;
   vertical-align: top;
+}
+
+td:last-child {
+  white-space: nowrap;
 }
 
 th {

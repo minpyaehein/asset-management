@@ -3,6 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Master from "./master";
 
+function today(): string {
+  const now = new Date();
+  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  return localDate.toISOString().slice(0, 10);
+}
+
+const INITIAL_TODAY = today();
+
 type AuditLog = {
   id: number;
   userName: string | null;
@@ -36,15 +44,6 @@ type AssignedRole = {
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 const REFRESH_SECONDS = 5;
-
-function getSessionUserId() {
-  const value = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      "0",
-  );
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
 
 function actionClass(action: string) {
   const value = action.toUpperCase();
@@ -94,6 +93,140 @@ function statusValue(value: unknown) {
   return typeof status === "string" ? status : null;
 }
 
+function ActivityIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
+  );
+}
+
+function UsersIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+      <path d="m15 5 4 4" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  );
+}
+
 export default function AuditLogs() {
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [canView, setCanView] = useState(false);
@@ -104,6 +237,8 @@ export default function AuditLogs() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState(INITIAL_TODAY);
+  const [toDate, setToDate] = useState(INITIAL_TODAY);
   const [moduleFilter, setModuleFilter] = useState("All");
   const [actionFilter, setActionFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
@@ -117,38 +252,63 @@ export default function AuditLogs() {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
   }, []);
+
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
       if (!token) throw new Error("Your login session has expired. Sign in again.");
-      const jwtHeaders = { Accept: "application/json", Authorization: `Bearer ${token}` };
-      const userResponse = await fetch(`${API_URL}/users/me`, { headers: jwtHeaders, cache: "no-store" });
+      const jwtHeaders = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers: jwtHeaders,
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
-      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (!userResponse.ok)
+        throw new Error(userBody?.message ?? "Unable to load current user.");
       const user = userBody as CurrentUser;
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers: jwtHeaders, cache: "no-store" });
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
+        headers: jwtHeaders,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok)
+        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
       const role = roleBody as AssignedRole;
       setCurrentUserId(user.id);
-      setCanView(role.isActive && role.permissions.some((p) => p.module === "Audit Logs" && p.canView));
+      setCanView(
+        role.isActive &&
+          role.permissions.some((p) => p.module === "Audit Logs" && p.canView),
+      );
     } catch (value) {
       setCanView(false);
-      setError(value instanceof Error ? value.message : "Unable to load Audit Logs permission.");
-    } finally { setAccessLoading(false); }
+      setError(
+        value instanceof Error
+          ? value.message
+          : "Unable to load Audit Logs permission.",
+      );
+    } finally {
+      setAccessLoading(false);
+    }
   }, []);
+
   const loadLogs = useCallback(
     async (background = false) => {
       if (!currentUserId || !canView) return;
       // eslint-disable-next-line @typescript-eslint/no-unused-expressions
       background ? setRefreshing(true) : setLoading(true);
       try {
-        const response = await fetch(`${API_URL}/audit-logs?limit=500`, {
-          headers: authHeaders(),
-          cache: "no-store",
-        });
+        const response = await fetch(
+          `${API_URL}/audit-logs?${new URLSearchParams({ from: fromDate, to: toDate }).toString()}`,
+          {
+            headers: authHeaders(),
+            cache: "no-store",
+          },
+        );
         const body = await response.json().catch(() => null);
         if (!response.ok)
           throw new Error(body?.message ?? "Unable to load audit logs.");
@@ -170,13 +330,14 @@ export default function AuditLogs() {
         setRefreshing(false);
       }
     },
-    [authHeaders, canView, currentUserId],
+    [authHeaders, canView, currentUserId, fromDate, toDate],
   );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
   }, [loadAccess]);
+
   useEffect(() => {
     if (accessLoading || !canView) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -226,12 +387,13 @@ export default function AuditLogs() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1);
-  }, [search, moduleFilter, actionFilter]);
+  }, [search, moduleFilter, actionFilter, fromDate, toDate]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const start = (safePage - 1) * PAGE_SIZE;
   const pageRows = filteredRows.slice(start, start + PAGE_SIZE);
+
   const todayCount = rows.filter(
     (row) =>
       new Date(row.createdAt).toDateString() === new Date().toDateString(),
@@ -243,6 +405,13 @@ export default function AuditLogs() {
     ["UPDATE", "EDIT"].includes(row.action.toUpperCase()),
   ).length;
 
+  const hasActiveFilters =
+    Boolean(search) ||
+    moduleFilter !== "All" ||
+    actionFilter !== "All" ||
+    fromDate !== INITIAL_TODAY ||
+    toDate !== INITIAL_TODAY;
+
   if (accessLoading)
     return (
       <main className="audit-loading">
@@ -252,6 +421,7 @@ export default function AuditLogs() {
         </div>
       </main>
     );
+
   if (!canView)
     return (
       <Master>
@@ -301,28 +471,36 @@ export default function AuditLogs() {
 
         <div className="audit-stats">
           <article>
-            <span className="audit-stat-icon blue">☰</span>
+            <span className="audit-stat-icon blue">
+              <ActivityIcon />
+            </span>
             <div>
               <small>Total events</small>
               <strong>{rows.length}</strong>
             </div>
           </article>
           <article>
-            <span className="audit-stat-icon green">●</span>
+            <span className="audit-stat-icon green">
+              <ClockIcon />
+            </span>
             <div>
               <small>Events today</small>
               <strong>{todayCount}</strong>
             </div>
           </article>
           <article>
-            <span className="audit-stat-icon violet">U</span>
+            <span className="audit-stat-icon violet">
+              <UsersIcon />
+            </span>
             <div>
               <small>Active users</small>
               <strong>{uniqueUsers}</strong>
             </div>
           </article>
           <article>
-            <span className="audit-stat-icon amber">↻</span>
+            <span className="audit-stat-icon amber">
+              <PencilIcon />
+            </span>
             <div>
               <small>Updates</small>
               <strong>{changedCount}</strong>
@@ -331,23 +509,43 @@ export default function AuditLogs() {
         </div>
 
         <section className="audit-card">
-          <div className="audit-toolbar">
-            <div className="audit-search-wrap">
-              <span>⌕</span>
+          <div
+            className="audit-toolbar"
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: "8px",
+            }}
+          >
+            <div
+              className="audit-search-wrap"
+              style={{
+                flex: "1 1 170px",
+                minWidth: "150px",
+                width: "auto",
+              }}
+            >
+              <span>
+                <SearchIcon />
+              </span>
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search user, module, action, or description"
+                placeholder="Search user, module, action..."
                 aria-label="Search audit logs"
+                style={{ width: "100%" }}
               />
             </div>
             <select
               value={moduleFilter}
               onChange={(event) => setModuleFilter(event.target.value)}
               aria-label="Filter by module"
+              style={{ width: "auto", minWidth: "115px", flex: "0 0 auto" }}
             >
               {modules.map((module) => (
-                <option key={module}>
+                <option key={module} value={module}>
                   {module === "All" ? "All modules" : module}
                 </option>
               ))}
@@ -356,14 +554,72 @@ export default function AuditLogs() {
               value={actionFilter}
               onChange={(event) => setActionFilter(event.target.value)}
               aria-label="Filter by action"
+              style={{ width: "auto", minWidth: "110px", flex: "0 0 auto" }}
             >
               {actions.map((action) => (
-                <option key={action}>
+                <option key={action} value={action}>
                   {action === "All" ? "All actions" : action}
                 </option>
               ))}
             </select>
-            {(search || moduleFilter !== "All" || actionFilter !== "All") && (
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                whiteSpace: "nowrap",
+                fontSize: "12.5px",
+                fontWeight: 500,
+                width: "auto",
+                flex: "0 0 auto",
+              }}
+            >
+              <span>From</span>
+              <input
+                type="date"
+                aria-label="From Date"
+                value={fromDate}
+                onChange={(e) => {
+                  const nextFrom = e.target.value;
+                  setFromDate(nextFrom);
+                  if (toDate && nextFrom > toDate) {
+                    setToDate(nextFrom);
+                  }
+                }}
+                style={{
+                  padding: "7px 8px",
+                  fontSize: "12.5px",
+                  width: "124px",
+                }}
+              />
+            </label>
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                whiteSpace: "nowrap",
+                fontSize: "12.5px",
+                fontWeight: 500,
+                width: "auto",
+                flex: "0 0 auto",
+              }}
+            >
+              <span>To</span>
+              <input
+                type="date"
+                aria-label="To Date"
+                min={fromDate}
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                style={{
+                  padding: "7px 8px",
+                  fontSize: "12.5px",
+                  width: "124px",
+                }}
+              />
+            </label>
+            {hasActiveFilters && (
               <button
                 className="audit-clear"
                 type="button"
@@ -371,6 +627,14 @@ export default function AuditLogs() {
                   setSearch("");
                   setModuleFilter("All");
                   setActionFilter("All");
+                  setFromDate(INITIAL_TODAY);
+                  setToDate(INITIAL_TODAY);
+                }}
+                style={{
+                  whiteSpace: "nowrap",
+                  padding: "7px 10px",
+                  width: "auto",
+                  flex: "0 0 auto",
                 }}
               >
                 Clear filters
@@ -413,7 +677,7 @@ export default function AuditLogs() {
                   <tr>
                     <td colSpan={5}>
                       <div className="audit-empty">
-                        <span className="audit-empty-icon">âŒ•</span>
+                        <span className="audit-empty-icon">⌕</span>
                         <strong>No audit records found</strong>
                         <p>
                           Try changing the filters, or perform a system action.
@@ -475,7 +739,7 @@ export default function AuditLogs() {
                           }}
                           aria-label={`View audit record ${row.id}`}
                         >
-                          ›
+                          <EyeIcon />
                         </button>
                       </td>
                     </tr>
@@ -546,7 +810,7 @@ export default function AuditLogs() {
                   onClick={() => setSelectedLog(null)}
                   aria-label="Close"
                 >
-                  ×
+                  <CloseIcon />
                 </button>
               </header>
               <div className="audit-detail-grid">
@@ -611,7 +875,7 @@ export default function AuditLogs() {
                     <strong className="audit-status-old">
                       {statusValue(selectedLog.oldValues)}
                     </strong>
-                    <b>â†’</b>
+                    <b>→</b>
                     <strong className="audit-status-new">
                       {statusValue(selectedLog.newValues)}
                     </strong>
@@ -645,8 +909,3 @@ export default function AuditLogs() {
     </Master>
   );
 }
-
-
-
-
-

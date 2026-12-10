@@ -1,8 +1,12 @@
-﻿import { ForbiddenException, Injectable } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
-import { AccessScopeService } from "../access-control/access-scope.service";
-import { AuditLog } from "./entities/audit-log.entity";
+﻿import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { AccessScopeService } from '../access-control/access-scope.service';
+import { AuditLog } from './entities/audit-log.entity';
 
 export type CreateAuditLogInput = {
   userId: number | null;
@@ -40,26 +44,44 @@ export class AuditLogsService {
     );
   }
 
-  async findAll(userId: number): Promise<AuditLog[]> {
-    const permission = await this.scope.permission(userId, "Audit Logs");
-    if (!permission.canView) {
-      throw new ForbiddenException("You do not have permission to view Audit Logs.");
-    }
-    if (permission.access === "All") {
-      return this.repository.find({
-        where: {},
-        order: { createdAt: "DESC", id: "DESC" },
-        take: 1000,
+  async findAll(
+    userId: number,
+    from?: string,
+    to?: string,
+  ): Promise<AuditLog[]> {
+    const permission = await this.scope.permission(userId, 'Audit Logs');
+    if (!permission.canView)
+      throw new ForbiddenException('View permission is required.');
+    const valid = (v: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+      !Number.isNaN(Date.parse(v)) &&
+      new Date(v).toISOString().slice(0, 10) === v;
+    if (
+      (from && !valid(from)) ||
+      (to && !valid(to)) ||
+      (from && to && from > to)
+    )
+      throw new BadRequestException('Invalid date range.');
+    const query = this.repository.createQueryBuilder('log');
+    if (permission.access === 'Own Only' || permission.access === 'Assigned')
+      query.andWhere('log.userId = :userId', { userId });
+    else if (permission.access !== 'All')
+      throw new ForbiddenException('Unsupported scope.');
+    if (from)
+      query.andWhere('log.createdAt >= :from', {
+        from: `${from}T00:00:00+06:30`,
       });
-    }
-    if (permission.access === "Own Only" || permission.access === "Assigned") {
-      return this.repository.find({
-        where: { userId },
-        order: { createdAt: "DESC", id: "DESC" },
-        take: 1000,
+    if (to)
+      query.andWhere('log.createdAt < :to', {
+        to: new Date(
+          new Date(`${to}T00:00:00+06:30`).getTime() + 86400000,
+        ).toISOString(),
       });
-    }
-    throw new ForbiddenException("Unsupported access scope for Audit Logs.");
+    return query
+      .orderBy('log.createdAt', 'DESC')
+      .addOrderBy('log.id', 'DESC')
+      .take(1000)
+      .getMany();
   }
 
   private jsonObject(value: unknown): Record<string, unknown> | null {

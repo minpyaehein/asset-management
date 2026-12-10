@@ -133,12 +133,6 @@ const navigationGroups: NavigationGroup[] = [
         icon: "✓",
         module: "Acknowledgement",
       },
-      {
-        label: "Asset Disposal",
-        href: "/asset-disposal",
-        icon: "⌫",
-        module: "Asset Disposal",
-      },
     ],
   },
   {

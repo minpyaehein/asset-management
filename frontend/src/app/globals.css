@@ -1330,8 +1330,7 @@ td {
   background: #fef2f2;
 
   box-shadow:
-    0 18px 50px
-    rgba(15, 23, 42, 0.12);
+    0 18px 50px rgba(15, 23, 42, 0.12);
 }
 
 .session-access-error h1 {
@@ -1359,7 +1358,25 @@ td {
   white-space: nowrap;
 }
 
-.sidebar-profile-copy small + small {
+.sidebar-profile-copy small+small {
   margin-top: 2px;
   opacity: 0.75;
+}
+
+/* Bound table cell text while keeping action buttons visible. */
+.table-wrap table {
+  table-layout: fixed;
+  min-width: 760px;
+}
+
+.table-wrap td,
+.table-wrap th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-wrap td:last-child {
+  overflow: visible;
+  white-space: normal;
 }

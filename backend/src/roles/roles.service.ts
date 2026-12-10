@@ -1,4 +1,4 @@
-﻿import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, Repository } from "typeorm";
 import { AccessScopeService } from "../access-control/access-scope.service";
@@ -12,9 +12,8 @@ import { RolePermission } from "./entities/role-permission.entity";
 const MODULES = [
   "Dashboard", "Assets & Hardware", "Employees", "Check-in / Check-out",
   "Software & Warranty", "Asset Transfer", "Acknowledgement",
-  "Asset Disposal", "Maintenance Center", "Reports & Analytics", "Notifications",
-  "Audit Logs", "User Management", "Role Management",
-] as const;
+  "Maintenance Center", "Reports & Analytics", "Notifications",
+  "Audit Logs", "User Management", "Role Management"] as const;
 
 @Injectable()
 export class RolesService {
@@ -45,8 +44,7 @@ export class RolesService {
     await this.ensureUniqueName(dto.name);
     const created = await this.dataSource.transaction(async (manager) => {
       const role = await manager.getRepository(Role).save(manager.getRepository(Role).create({
-        name: dto.name.trim(), description: dto.description?.trim() || null, isActive: true,
-      }));
+        name: dto.name.trim(), description: dto.description?.trim() || null, isActive: true}));
       const permissions = dto.permissions.map((item) => manager.getRepository(RolePermission).create({ ...item, roleId: role.id }));
       await manager.getRepository(RolePermission).save(permissions);
       return manager.getRepository(Role).findOneOrFail({ where: { id: role.id }, relations: { permissions: true } });

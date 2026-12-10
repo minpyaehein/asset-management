@@ -1,17 +1,15 @@
 import { Transform, Type } from "class-transformer";
 import {
   IsDateString,
-  IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsInt,
   IsString,
   Matches,
   MaxLength,
   Min,
 } from "class-validator";
-import { MaintenanceTab } from "../entities/maintenance-record.entity";
 
 const emptyToNull = ({ value }: { value: unknown }) =>
   typeof value === "string" && value.trim() === "" ? null : value;
@@ -24,8 +22,11 @@ export class CreateMaintenanceRecordDto {
   @Matches(/^[A-Za-z0-9._-]+$/)
   recordCode?: string | null;
 
-  @IsEnum(MaintenanceTab)
-  tab!: MaintenanceTab;
+  @IsOptional()
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(20)
+  tab?: string | null;
 
   @IsString()
   @IsNotEmpty()
@@ -64,11 +65,10 @@ export class CreateMaintenanceRecordDto {
   @IsString()
   @MaxLength(2000)
   detail?: string | null;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   assignedUserId?: number | null;
-
 }
-

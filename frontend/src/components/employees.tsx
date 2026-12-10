@@ -607,7 +607,7 @@ export default function Employees() {
                   type="button"
                   onClick={() => setViewingEmployee(null)}
                 >
-                  ×
+                  �
                 </button>
               </div>
               <div className="employee-detail-grid">
@@ -687,7 +687,7 @@ export default function Employees() {
                 type="button"
                 onClick={closeForm}
               >
-                ×
+                �
               </button>
             </div>
             <div className="panel-body">
@@ -808,7 +808,7 @@ export default function Employees() {
                 onChange={(event) => setDepartmentFilter(event.target.value)}
               >
                 {departments.map((department) => (
-                  <option key={department}>
+                  <option key={department} value={department}>
                     {department === "All" ? "All departments" : department}
                   </option>
                 ))}
@@ -868,9 +868,9 @@ export default function Employees() {
                           </div>
                         </div>
                       </td>
-                      <td>{employee.department || "—"}</td>
-                      <td>{employee.jobTitle || "—"}</td>
-                      <td>{employee.email || "—"}</td>
+                      <td>{employee.department || "�"}</td>
+                      <td>{employee.jobTitle || "�"}</td>
+                      <td>{employee.email || "�"}</td>
                       <td>
                         <span
                           className={`employee-status ${employee.status.toLowerCase()}`}
@@ -973,5 +973,3 @@ export default function Employees() {
     </Master>
   );
 }
-
-

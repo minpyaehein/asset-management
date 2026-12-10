@@ -8,6 +8,7 @@ import {
 } from "typeorm";
 
 export enum MaintenanceTab {
+  MAINTENANCE = "maintenance",
   PLANNER = "planner",
   HISTORY = "history",
 }
@@ -22,8 +23,8 @@ export class MaintenanceRecord {
   @Column({ name: "record_code", type: "varchar", length: 80 })
   recordCode!: string;
 
-  @Column({ type: "varchar", length: 20 })
-  tab!: MaintenanceTab;
+  @Column({ type: "varchar", length: 20, default: MaintenanceTab.MAINTENANCE })
+  tab!: string;
 
   @Column({ name: "asset_tag", type: "varchar", length: 100 })
   assetTag!: string;
@@ -51,6 +52,7 @@ export class MaintenanceRecord {
 
   @Column({ name: "created_by_user_id", type: "int", nullable: true })
   createdByUserId!: number | null;
+
   @Column({ name: "assigned_user_id", type: "int", nullable: true })
   assignedUserId!: number | null;
 
@@ -60,4 +62,3 @@ export class MaintenanceRecord {
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" })
   updatedAt!: Date;
 }
-

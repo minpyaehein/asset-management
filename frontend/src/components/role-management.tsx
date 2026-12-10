@@ -5,8 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useState,
-} from "react";
+  useState} from "react";
 import Master from "./master";
 
 type AccessLevel = "Own Only" | "Assigned" | "All";
@@ -62,15 +61,13 @@ const permissionKeys: PermissionKey[] = [
   "canAdd",
   "canEdit",
   "canDeactivate",
-  "canExport",
-];
+  "canExport"];
 const permissionLabels: Record<PermissionKey, string> = {
   canView: "View",
   canAdd: "Add",
   canEdit: "Edit",
   canDeactivate: "Deactivate",
-  canExport: "Export",
-};
+  canExport: "Export"};
 const modules = [
   "Dashboard",
   "Assets & Hardware",
@@ -79,14 +76,12 @@ const modules = [
   "Software & Warranty",
   "Asset Transfer",
   "Acknowledgement",
-  "Asset Disposal",
   "Maintenance Center",
   "Reports & Analytics",
   "Notifications",
   "Audit Logs",
   "User Management",
-  "Role Management",
-];
+  "Role Management"];
 
 function getSessionUserId() {
   const value = Number(
@@ -104,15 +99,13 @@ function emptyPermission(module: string): Permission {
     canAdd: false,
     canEdit: false,
     canDeactivate: false,
-    canExport: false,
-  };
+    canExport: false};
 }
 function createEmptyForm(): RoleForm {
   return {
     name: "",
     description: "",
-    permissions: modules.map(emptyPermission),
-  };
+    permissions: modules.map(emptyPermission)};
 }
 function keysForModule(moduleName: string): PermissionKey[] {
   if (["Dashboard", "Notifications", "Audit Logs"].includes(moduleName))
@@ -137,8 +130,7 @@ function normalizePermission(permission: Permission): Permission {
     canAdd: allowed.has("canAdd") && permission.canAdd,
     canEdit: allowed.has("canEdit") && permission.canEdit,
     canDeactivate: allowed.has("canDeactivate") && permission.canDeactivate,
-    canExport: allowed.has("canExport") && permission.canExport,
-  };
+    canExport: allowed.has("canExport") && permission.canExport};
 }
 function hasAllPermissions(permission: Permission) {
   return keysForModule(permission.module).every((key) => permission[key]);
@@ -196,8 +188,7 @@ export default function RoleManagement() {
       return {
         Accept: "application/json",
         ...(json ? { "Content-Type": "application/json" } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
+        ...(token ? { Authorization: `Bearer ${token}` } : {})};
     },
     [],
   );
@@ -213,8 +204,7 @@ export default function RoleManagement() {
     try {
       const userResponse = await fetch(`${API_URL}/users/me`, {
         headers: requestHeaders(),
-        cache: "no-store",
-      });
+        cache: "no-store"});
       const userBody = await userResponse.json().catch(() => null);
       if (!userResponse.ok)
         throw new Error(userBody?.message ?? "Unable to load current user.");
@@ -260,13 +250,10 @@ export default function RoleManagement() {
       const [rolesResponse, usersResponse] = await Promise.all([
         fetch(`${API_URL}/roles`, {
           headers: requestHeaders(),
-          cache: "no-store",
-        }),
+          cache: "no-store"}),
         fetch(`${API_URL}/users`, {
           headers: requestHeaders(),
-          cache: "no-store",
-        }),
-      ]);
+          cache: "no-store"})]);
       const rolesBody = await rolesResponse.json().catch(() => null);
       const usersBody = await usersResponse.json().catch(() => null);
       if (!rolesResponse.ok)
@@ -315,8 +302,7 @@ export default function RoleManagement() {
       ...c,
       permissions: c.permissions.map((p, i) =>
         i === index ? normalizePermission({ ...p, ...changes }) : p,
-      ),
-    }));
+      )}));
   }
   function setRowPermissions(index: number, checked: boolean) {
     setForm((c) => ({
@@ -327,21 +313,17 @@ export default function RoleManagement() {
           : permissionKeys.reduce(
               (next, key) => ({
                 ...next,
-                [key]: keysForModule(p.module).includes(key) ? checked : false,
-              }),
+                [key]: keysForModule(p.module).includes(key) ? checked : false}),
               p,
             ),
-      ),
-    }));
+      )}));
   }
   function setPermissionColumn(key: PermissionKey, checked: boolean) {
     setForm((c) => ({
       ...c,
       permissions: c.permissions.map((p) => ({
         ...p,
-        [key]: keysForModule(p.module).includes(key) ? checked : false,
-      })),
-    }));
+        [key]: keysForModule(p.module).includes(key) ? checked : false}))}));
   }
   function setAllPermissions(checked: boolean) {
     setForm((c) => ({
@@ -350,18 +332,15 @@ export default function RoleManagement() {
         permissionKeys.reduce(
           (next, key) => ({
             ...next,
-            [key]: keysForModule(p.module).includes(key) ? checked : false,
-          }),
+            [key]: keysForModule(p.module).includes(key) ? checked : false}),
           p,
         ),
-      ),
-    }));
+      )}));
   }
   function setAllAccess(access: AccessLevel) {
     setForm((c) => ({
       ...c,
-      permissions: c.permissions.map((p) => ({ ...p, access })),
-    }));
+      permissions: c.permissions.map((p) => ({ ...p, access }))}));
   }
   function openCreateForm() {
     if (!canAdd)
@@ -392,8 +371,7 @@ export default function RoleManagement() {
         saved.get(module)
           ? normalizePermission({ ...saved.get(module)! })
           : emptyPermission(module),
-      ),
-    });
+      )});
     setEditingRoleId(role.id);
     setShowRoleForm(true);
     setViewingRole(null);
@@ -429,11 +407,8 @@ export default function RoleManagement() {
                 canAdd: normalized.canAdd,
                 canEdit: normalized.canEdit,
                 canDeactivate: normalized.canDeactivate,
-                canExport: normalized.canExport,
-              };
-            }),
-          }),
-        },
+                canExport: normalized.canExport};
+            })})},
       );
       const body = await response.json().catch(() => null);
       if (!response.ok)
@@ -476,8 +451,7 @@ export default function RoleManagement() {
       const response = await fetch(`${API_URL}/roles/${role.id}/status`, {
         method: "PATCH",
         headers: requestHeaders(true),
-        body: JSON.stringify({ isActive }),
-      });
+        body: JSON.stringify({ isActive })});
       const body = await response.json().catch(() => null);
       if (!response.ok)
         throw new Error(body?.message ?? `Unable to ${action} role.`);
@@ -503,9 +477,7 @@ export default function RoleManagement() {
         r.description ?? "",
         r.isActive ? "Active" : "Inactive",
         enabledModuleCount(r.permissions),
-        new Date(r.createdAt).toLocaleDateString(),
-      ]),
-    ];
+        new Date(r.createdAt).toLocaleDateString()])];
     const csv = data
       .map((row) =>
         row.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","),
@@ -812,8 +784,7 @@ export default function RoleManagement() {
                               value={item.access}
                               onChange={(e) =>
                                 updatePermission(index, {
-                                  access: e.target.value as AccessLevel,
-                                })
+                                  access: e.target.value as AccessLevel})
                               }
                             >
                               {accessOptions.map((a) => (
@@ -843,8 +814,7 @@ export default function RoleManagement() {
                                     checked={item[key]}
                                     onChange={(e) =>
                                       updatePermission(index, {
-                                        [key]: e.target.checked,
-                                      })
+                                        [key]: e.target.checked})
                                     }
                                   />
                                 </label>

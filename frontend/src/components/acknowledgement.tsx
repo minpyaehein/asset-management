@@ -198,7 +198,7 @@ export default function Acknowledgement() {
       }
 
       setRecords(Array.isArray(recordBody) ? recordBody : []);
-      setAssets(Array.isArray(assetBody) ? assetBody : []);
+      setAssets(Array.isArray(assetBody) ? assetBody.filter((asset: { status?: string }) => asset.status !== "Retired") : []);
       setEmployees(
         Array.isArray(employeeBody)
           ? employeeBody.filter(
@@ -516,7 +516,7 @@ export default function Acknowledgement() {
                   <h2>{viewing.reference}</h2>
                   <p>{viewing.assetTag || "No asset selected"}</p>
                 </div>
-                <button onClick={() => setViewing(null)}>×</button>
+                <button onClick={() => setViewing(null)}>�</button>
               </header>
               <div className="ack-detail-grid">
                 {[
@@ -566,7 +566,7 @@ export default function Acknowledgement() {
                 </h2>
                 <p>Enter asset receipt and acknowledgement details.</p>
               </div>
-              <button onClick={closeForm}>×</button>
+              <button onClick={closeForm}>�</button>
             </div>
             <div className="panel-body">
               <form onSubmit={save}>
@@ -758,9 +758,9 @@ export default function Acknowledgement() {
                       <td>
                         <strong>{item.reference}</strong>
                       </td>
-                      <td>{item.assetTag || "—"}</td>
-                      <td>{item.employeeName || "—"}</td>
-                      <td>{item.issuedDate || "—"}</td>
+                      <td>{item.assetTag || "�"}</td>
+                      <td>{item.employeeName || "�"}</td>
+                      <td>{item.issuedDate || "�"}</td>
                       <td>
                         <span
                           className={`ack-badge ${item.status.toLowerCase()}`}
