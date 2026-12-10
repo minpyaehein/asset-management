@@ -24,6 +24,7 @@ export default function AssignedUserSelect({ value, onChange, disabled }: Props)
   useEffect(() => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
     if (!token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setError("A login session is required.");
       return;
     }
@@ -44,17 +45,57 @@ export default function AssignedUserSelect({ value, onChange, disabled }: Props)
   }, []);
 
   return (
-    <label>
-      Assigned User
-      <select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        width: "100%",
+        gap: "8px",
+        minWidth: 0,
+      }}
+    >
+      <label
+        htmlFor="assigned-user-select"
+        style={{
+          display: "block",
+          fontSize: "14px",
+          fontWeight: 600,
+        }}
+      >
+        Assigned User
+      </label>
+
+      <select
+        id="assigned-user-select"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        style={{
+          display: "block",
+          width: "100%",
+          height: "44px",
+          padding: "0 12px",
+          border: "1px solid #d1d5db",
+          borderRadius: "8px",
+          backgroundColor: "#ffffff",
+          color: "#111827",
+          boxSizing: "border-box",
+        }}
+      >
         <option value="">Assign to myself</option>
+
         {users.map((user) => (
           <option key={user.id} value={String(user.id)}>
             {user.fullName} ({user.username})
           </option>
         ))}
       </select>
-      {error ? <small className="field-error">{error}</small> : null}
-    </label>
+
+      {error && (
+        <small className="field-error">
+          {error}
+        </small>
+      )}
+    </div>
   );
 }
