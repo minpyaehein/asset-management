@@ -1,5 +1,6 @@
 ﻿import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -44,6 +45,7 @@ export class SoftwareManagementService {
       const assignedUserId=await this.scope.activeAssignee(dto.assignedUserId??actorId);
     if (type === SoftwareRecordType.INSTALLATION) {
       await this.validateInstallationAsset(dto.assetTag);
+      await this.validateDuplicateInstallation(dto.assetTag, dto.license);
       await this.validateInstallationLicense(dto);
     }
 
@@ -128,6 +130,7 @@ export class SoftwareManagementService {
       if (dto.assetTag !== undefined && dto.assetTag !== existing.assetTag) {
         await this.validateInstallationAsset(merged.assetTag);
       }
+      await this.validateDuplicateInstallation(merged.assetTag, merged.license, id);
       await this.validateInstallationLicense(merged, id);
     }
 
@@ -256,6 +259,40 @@ export class SoftwareManagementService {
     if (asset.status === AssetStatus.INACTIVE || asset.status === AssetStatus.RETIRED) {
       throw new BadRequestException(
         "Inactive or retired assets cannot be selected for software installations.",
+      );
+    }
+  }
+
+  private async validateDuplicateInstallation(
+    assetTag: string | null | undefined,
+    license: string | null | undefined,
+    excludedInstallationId?: number,
+  ): Promise<void> {
+    const normalizedAssetTag = this.text(assetTag);
+    const normalizedLicense = this.text(license);
+    if (!normalizedAssetTag || !normalizedLicense) return;
+
+    const query = this.repository
+      .createQueryBuilder("installation")
+      .where("installation.recordType = :recordType", {
+        recordType: SoftwareRecordType.INSTALLATION,
+      })
+      .andWhere("LOWER(TRIM(installation.assetTag)) = LOWER(:assetTag)", {
+        assetTag: normalizedAssetTag,
+      })
+      .andWhere("LOWER(TRIM(installation.license)) = LOWER(:license)", {
+        license: normalizedLicense,
+      });
+
+    if (excludedInstallationId !== undefined) {
+      query.andWhere("installation.id != :excludedInstallationId", {
+        excludedInstallationId,
+      });
+    }
+
+    if (await query.getOne()) {
+      throw new ConflictException(
+        "This Asset Tag and License combination already exists.",
       );
     }
   }

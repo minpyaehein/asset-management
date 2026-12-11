@@ -434,6 +434,19 @@ export default function SoftwareManagement() {
     if (tab === "installations") {
       const product = form.license?.trim() ?? "";
       const installedDate = form.installedDate?.trim() ?? "";
+      // Client-side feedback; the backend remains the authority for all records.
+      const selectedAssetTag = String(form.assetTag ?? "").trim().toLowerCase();
+      const selectedLicense = String(form.license ?? "").trim().toLowerCase();
+      const duplicateInstallation = rows.installations.some((item) =>
+        item.id !== editingId &&
+        String(item.assetTag ?? "").trim().toLowerCase() === selectedAssetTag &&
+        String(item.license ?? "").trim().toLowerCase() === selectedLicense,
+      );
+      if (selectedAssetTag && selectedLicense && duplicateInstallation) {
+        validationErrors.assetTag = "This asset already has the selected license installed.";
+        validationErrors.license = "This Asset Tag and License combination already exists.";
+      }
+
       const license = licenseProducts.find(
         (item) => String(item.product ?? "").trim() === product,
       );
@@ -459,7 +472,7 @@ export default function SoftwareManagement() {
           validationErrors.license = `${product} has reached its seat limit (${used}/${seats}).`;
         const expiry = String(license.expiry ?? "").trim();
         if (expiry && installedDate && installedDate > expiry)
-          validationErrors.installedDate = `Installed Date must be on or before expired Date.`;
+          validationErrors.installedDate = `Installed Date must be on or before ${expiry}.`;
       }
     }
 
