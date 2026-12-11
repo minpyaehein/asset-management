@@ -380,10 +380,78 @@
   border: 1px solid #cbd5e1;
 }
 
+/* =========================================
+   Software Management Table Improvements
+   ========================================= */
 
+/* Allow horizontal scrolling */
+.software-page .table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
 
-.software-hero-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+/* Keep enough space for column headers */
+.software-page .table-wrap table {
+  width: 100%;
+  min-width: 1100px;
+  table-layout: auto;
+}
+
+/* Always show complete column headers */
+.software-page .table-wrap table thead th {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+
+  overflow-wrap: normal;
+  word-break: normal;
+
+  min-width: 110px;
+  padding: 12px 14px;
+  vertical-align: middle;
+}
+
+/* Hide long text in data cells only */
+.software-page .table-wrap table tbody td {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Keep action buttons visible */
+.software-page .table-wrap table tbody td:last-child {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+  min-width: 180px;
+}
+
+/* Keep status badges visible */
+.software-page .software-status {
+  white-space: nowrap;
+  overflow: visible;
+}
+
+/* Smaller screens */
+@media (max-width: 900px) {
+  .software-page .table-wrap table {
+    min-width: 1000px;
+  }
+}
+
+.software-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
 @media (max-width: 650px) {
-  .software-hero-actions { width: 100%; }
-  .software-hero-actions .btn { flex: 1; }
+  .software-hero-actions {
+    width: 100%;
+  }
+  .software-hero-actions .btn {
+    flex: 1;
+  }
 }
