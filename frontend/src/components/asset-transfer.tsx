@@ -426,7 +426,7 @@ export default function AssetTransfer() {
                   <span>From</span>
                   <strong>{view.fromLocation || "Not provided"}</strong>
                 </div>
-                <b>?</b>
+                <b>→</b>
                 <div>
                   <span>To</span>
                   <strong>{view.toLocation || "Not provided"}</strong>
@@ -471,7 +471,7 @@ export default function AssetTransfer() {
                 <h2>{edit === null ? "Add New Transfer" : "Edit Transfer"}</h2>
                 <p>Enter asset, route, requester, date, and workflow.</p>
               </div>
-              <button onClick={close}>�</button>
+              <button onClick={close}>x</button>
             </div>
             <div className="panel-body">
               <form onSubmit={save}>
@@ -623,11 +623,11 @@ export default function AssetTransfer() {
                       <td>
                         <strong>{r.transferId}</strong>
                       </td>
-                      <td>{r.assetTag || "�"}</td>
-                      <td>{r.fromLocation || "�"}</td>
-                      <td>{r.toLocation || "�"}</td>
-                      <td>{r.requestedBy || "�"}</td>
-                      <td>{r.date || "�"}</td>
+                      <td>{r.assetTag || "-"}</td>
+                      <td>{r.fromLocation || "-"}</td>
+                      <td>{r.toLocation || "-"}</td>
+                      <td>{r.requestedBy || "-"}</td>
+                      <td>{r.date || "-"}</td>
                       <td>
                         <span
                           className={`transfer-workflow ${r.status.toLowerCase()}`}

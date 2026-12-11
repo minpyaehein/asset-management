@@ -30,6 +30,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  const [secondsRemaining, setSecondsRemaining] = useState(0);
+
+  useEffect(() => {
+    if (retryAt === null) return;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+      setSecondsRemaining(remaining);
+      if (remaining === 0) setRetryAt(null);
+    };
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAt]);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("reason") === "session-replaced") {
@@ -50,6 +63,7 @@ export default function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (retryAt !== null && Date.now() < retryAt) return;
     setError("");
     setIsSubmitting(true);
 
@@ -67,6 +81,21 @@ export default function LoginPage() {
       });
 
       const body = await response.json().catch(() => null);
+
+      if (response.status === 429) {
+        const retryHeader = response.headers.get("Retry-After");
+        const parsedSeconds = retryHeader ? Number(retryHeader) : NaN;
+        const retryDate = retryHeader ? Date.parse(retryHeader) : NaN;
+        const seconds = Number.isFinite(parsedSeconds) && parsedSeconds > 0
+          ? Math.ceil(parsedSeconds)
+          : Number.isFinite(retryDate) && retryDate > Date.now()
+            ? Math.ceil((retryDate - Date.now()) / 1000)
+            : 60;
+        const wait = Math.min(Math.max(seconds, 1), 3600);
+        setSecondsRemaining(wait);
+        setRetryAt(Date.now() + wait * 1000);
+        throw new Error("Too many login attempts. Please try again later.");
+      }
 
       if (!response.ok) {
         const message = Array.isArray(body?.message)
@@ -193,9 +222,9 @@ export default function LoginPage() {
           <button
             className="login-button"
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || secondsRemaining > 0}
           >
-            {isSubmitting ? "Signing in..." : "Sign In →"}
+            {isSubmitting ? "Signing in..." : secondsRemaining > 0 ? `Try again in ${secondsRemaining}s` : "Sign In →"}
           </button>
 
           <div className="login-error" role="alert" aria-live="polite">

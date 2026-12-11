@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcryptjs";
@@ -9,6 +9,7 @@ import { SessionService } from "./session.service";
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
@@ -27,18 +28,22 @@ export class AuthService {
       .getOne();
 
     if (!user) {
-      throw new UnauthorizedException("Username or password is incorrect.");
+      this.logger.warn("Login rejected: invalid credentials.");
+      throw new UnauthorizedException("Invalid login credentials.");
     }
     if (user.status !== UserStatus.ACTIVE) {
-      throw new UnauthorizedException("This user account is inactive.");
+      this.logger.warn("Login rejected: account unavailable.");
+      throw new UnauthorizedException("Invalid login credentials.");
     }
     if (!user.role || !user.role.isActive) {
-      throw new UnauthorizedException("The assigned role is inactive.");
+      this.logger.warn("Login rejected: account unavailable.");
+      throw new UnauthorizedException("Invalid login credentials.");
     }
 
     const passwordMatches = await bcrypt.compare(dto.password, user.passwordHash);
     if (!passwordMatches) {
-      throw new UnauthorizedException("Username or password is incorrect.");
+      this.logger.warn("Login rejected: invalid credentials.");
+      throw new UnauthorizedException("Invalid login credentials.");
     }
 
     const normalizedRoleName = user.role.name.trim().toLowerCase();
@@ -63,6 +68,7 @@ export class AuthService {
       { expiresIn: (process.env.JWT_EXPIRES_IN ?? "30m") as never },
     );
 
+    this.logger.log(`Successful login for user ID ${user.id}.`);
     return {
       accessToken,
       tokenType: "Bearer",

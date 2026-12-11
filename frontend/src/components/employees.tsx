@@ -607,7 +607,7 @@ export default function Employees() {
                   type="button"
                   onClick={() => setViewingEmployee(null)}
                 >
-                  �
+                  x
                 </button>
               </div>
               <div className="employee-detail-grid">
@@ -687,7 +687,7 @@ export default function Employees() {
                 type="button"
                 onClick={closeForm}
               >
-                �
+                x
               </button>
             </div>
             <div className="panel-body">
@@ -868,9 +868,9 @@ export default function Employees() {
                           </div>
                         </div>
                       </td>
-                      <td>{employee.department || "�"}</td>
-                      <td>{employee.jobTitle || "�"}</td>
-                      <td>{employee.email || "�"}</td>
+                      <td>{employee.department || "-"}</td>
+                      <td>{employee.jobTitle || "-"}</td>
+                      <td>{employee.email || "-"}</td>
                       <td>
                         <span
                           className={`employee-status ${employee.status.toLowerCase()}`}
