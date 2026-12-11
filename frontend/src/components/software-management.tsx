@@ -459,7 +459,7 @@ export default function SoftwareManagement() {
           validationErrors.license = `${product} has reached its seat limit (${used}/${seats}).`;
         const expiry = String(license.expiry ?? "").trim();
         if (expiry && installedDate && installedDate > expiry)
-          validationErrors.installedDate = `Installed Date must be on or before ${expiry}.`;
+          validationErrors.installedDate = `Installed Date must be on or before expired Date.`;
       }
     }
 
