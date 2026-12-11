@@ -1,28 +1,24 @@
 stages:
   - build
-  - deploy
 
-variables:
-  APP_DIR: "/var/www/asset-management-system"
+default:
+  tags:
+    - asset
 
 build_backend:
   stage: build
-  tags:
-    - asset
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   script:
     - cd backend
-    - npm ci --prefer-offline || npm install
+    - npm ci
     - npm run build
 
 build_frontend:
   stage: build
-  tags:
-    - asset
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   script:
     - cd frontend
-    - npm ci --prefer-offline || npm install
+    - npm ci
     - npm run build
