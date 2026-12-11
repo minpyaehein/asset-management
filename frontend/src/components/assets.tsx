@@ -890,20 +890,7 @@ export default function Assets() {
                       ))}
                     </select>
                   </div>
-                  <div className="asset-field">
-                    <label htmlFor="asset-assigned">Assigned To</label>
-                    <input
-                      id="asset-assigned"
-                      value={form.assignedTo}
-                      maxLength={150}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          assignedTo: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
+                  
                   <div className="asset-field">
                     <label htmlFor="asset-location">Location</label>
                     <input
