@@ -346,6 +346,25 @@ export default function Master({ children }: MasterProps) {
   }, [loadCurrentUserAccess]);
 
   useEffect(() => {
+    if (isCheckingSession || accessError) return;
+    const check = async () => {
+      const token = sessionStorage.getItem("assetManagementAccessToken");
+      if (!token) return;
+      try {
+        const response = await fetch(`${API_URL}/users/me`, {
+          headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
+        });
+        if (response.status === 401) {
+          sessionStorage.clear();
+          router.replace("/login?reason=session-replaced");
+        }
+      } catch { /* network interruptions are not a logout */ }
+    };
+    const timer = window.setInterval(() => void check(), 15000);
+    window.addEventListener("focus", check);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", check); };
+  }, [isCheckingSession, accessError, router]);
+  useEffect(() => {
     const userId = getSessionUserId();
     if (!userId || isCheckingSession || accessError) return;
 
@@ -437,7 +456,11 @@ export default function Master({ children }: MasterProps) {
     setSidebarOpen(false);
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    const token = sessionStorage.getItem("assetManagementAccessToken");
+    if (token) {
+      try { await fetch(`${API_URL}/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` } }); } catch { /* local logout still proceeds */ }
+    }
     [
       "assetManagementAccessToken",
       "assetManagementRole",
@@ -593,4 +616,3 @@ export default function Master({ children }: MasterProps) {
     </div>
   );
 }
-

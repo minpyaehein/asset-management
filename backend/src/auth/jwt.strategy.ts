@@ -4,6 +4,7 @@ import { PassportStrategy } from "@nestjs/passport";
 import { InjectRepository } from "@nestjs/typeorm";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { Repository } from "typeorm";
+import { SessionService } from "./session.service";
 import { User, UserStatus } from "../users/entities/user.entity";
 
 export type AuthenticatedUser = {
@@ -11,11 +12,13 @@ export type AuthenticatedUser = {
   username: string;
   fullName: string;
   roleId: number;
+  sessionId: string;
 };
 
 type JwtPayload = {
   sub: number;
   username: string;
+  sid: string;
 };
 
 @Injectable()
@@ -24,6 +27,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
     configService: ConfigService,
+    private readonly sessions: SessionService,
   ) {
     const secret = configService.get<string>("JWT_SECRET");
 
@@ -39,6 +43,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
+    await this.sessions.requireActive(payload.sub, payload.sid);
     const user = await this.usersRepository.findOne({
       where: {
         id: payload.sub,
@@ -65,6 +70,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       username: user.username,
       fullName: user.fullName,
       roleId: user.roleId,
+      sessionId: payload.sid,
     };
   }
 }

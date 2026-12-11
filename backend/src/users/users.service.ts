@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcryptjs";
 import { Repository } from "typeorm";
 import { AccessScopeService } from "../access-control/access-scope.service";
+import { SessionService } from "../auth/session.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { Role } from "../roles/entities/role.entity";
@@ -18,6 +19,7 @@ export class UsersService {
     private readonly scope: AccessScopeService,
       private readonly auditLogs: AuditLogsService,
     private readonly notifications: NotificationsService,
+    private readonly sessions: SessionService,
   ) {}
 
   async findAll(actorId: number) { const p=await this.scope.permission(actorId,"User Management"); if(p.access==="Assigned") return []; return this.users.find({ where:p.access==="Own Only"?{id:actorId}:{}, order: { createdAt: "DESC", id: "DESC" } }); }
@@ -139,6 +141,7 @@ export class UsersService {
     const previous = user.status;
     user.status = status;
     await this.users.save(user);
+    if (status === UserStatus.INACTIVE) await this.sessions.revokeAll(id);
     await this.auditLogs.create({ userId: actorId, ipAddress, action: status === UserStatus.ACTIVE ? "ACTIVATE" : "DEACTIVATE", module: "User Management", entityType: "User", entityId: String(id), description: `${status === UserStatus.ACTIVE ? "Activated" : "Deactivated"} user ${user.username}`, oldValues: { status: previous }, newValues: { status } });
     await this.notify(id, status === UserStatus.ACTIVE ? "ACCOUNT_ACTIVATED" : "ACCOUNT_DEACTIVATED", status === UserStatus.ACTIVE ? "Your account was activated" : "Your account was deactivated", status === UserStatus.ACTIVE ? "An administrator activated your account." : "An administrator deactivated your account.", actorId);
     return this.findOne(id);
@@ -149,6 +152,7 @@ export class UsersService {
     if (!user) throw new NotFoundException("User not found.");
     user.passwordHash = await bcrypt.hash("Default@12345", 12);
     await this.users.save(user);
+    await this.sessions.revokeAll(id);
     await this.auditLogs.create({ userId: actorId, ipAddress, action: "RESET_PASSWORD", module: "User Management", entityType: "User", entityId: String(id), description: `Reset password for ${user.username}` });
     await this.notify(id, "PASSWORD_RESET", "Your password was reset", "Someone reset your password. Sign in with the temporary password and change it.", actorId);
     return { success: true, message: "Password reset successfully." };
@@ -179,4 +183,3 @@ export class UsersService {
 
   private safe(user: User) { const { passwordHash: _hidden, ...safe } = user; return safe; }
 }
-

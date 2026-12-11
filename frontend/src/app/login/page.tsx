@@ -32,6 +32,11 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reason") === "session-replaced") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setError("Your session ended because this account signed in on another device.");
+      return;
+    }
     const role =
       sessionStorage.getItem("assetManagementRole") ??
       sessionStorage.getItem("stockwiseRole");

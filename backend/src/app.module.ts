@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SessionModule } from './auth/session.module';
 import { AccessScopeModule } from './access-control/access-scope.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -44,6 +45,7 @@ import {
       }),
     }),
 
+    SessionModule,
     AccessScopeModule,
       RolesModule,
     UsersModule,
@@ -61,4 +63,3 @@ import {
     ReportsModule],
 })
 export class AppModule {}
-

@@ -5,6 +5,7 @@ import * as bcrypt from "bcryptjs";
 import { Repository } from "typeorm";
 import { User, UserStatus } from "../users/entities/user.entity";
 import { LoginDto } from "./dto/login.dto";
+import { SessionService } from "./session.service";
 
 @Injectable()
 export class AuthService {
@@ -12,6 +13,7 @@ export class AuthService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly jwtService: JwtService,
+    private readonly sessions: SessionService,
   ) {}
 
   async login(dto: LoginDto) {
@@ -53,8 +55,11 @@ export class AuthService {
     const accessRole: "Admin" | "Agent" =
       hasAdminRoleName || hasAdministrationPermission ? "Admin" : "Agent";
 
+    const ttl = process.env.JWT_EXPIRES_IN ?? "30m";
+    const ttlMs = this.durationMs(ttl);
+    const sessionId = await this.sessions.replace(user.id, new Date(Date.now() + ttlMs));
     const accessToken = await this.jwtService.signAsync(
-      { sub: user.id, username: user.username },
+      { sub: user.id, username: user.username, sid: sessionId },
       { expiresIn: (process.env.JWT_EXPIRES_IN ?? "30m") as never },
     );
 
@@ -73,4 +78,16 @@ export class AuthService {
       accessRole,
     };
   }
+  async logout(userId: number, sessionId: string) {
+    await this.sessions.revoke(userId, sessionId);
+    return { success: true };
+  }
+
+  private durationMs(value: string): number {
+    const match = /^(\d+)(s|m|h|d)$/.exec(value);
+    if (!match) throw new Error("JWT_EXPIRES_IN must use a duration such as 30m.");
+    const unit = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[match[2] as "s" | "m" | "h" | "d"];
+    return Number(match[1]) * unit;
+  }
+
 }

@@ -7,6 +7,7 @@ import { User } from "../users/entities/user.entity";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { JwtStrategy } from "./jwt.strategy";
+import { SessionModule } from "./session.module";
 
 @Module({
   imports: [
