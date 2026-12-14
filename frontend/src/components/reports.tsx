@@ -96,8 +96,25 @@ function authHeaders(json = false): Record<string, string> {
   };
 }
 
+function formatMMK(value: number): string {
+  if (!Number.isFinite(value)) return "Unavailable";
+  const units = [
+    { threshold: 1e12, suffix: "T" },
+    { threshold: 1e9, suffix: "B" },
+    { threshold: 1e6, suffix: "M" },
+    { threshold: 1e3, suffix: "K" },
+  ];
+  for (const unit of units) {
+    if (Math.abs(value) >= unit.threshold) {
+      return `${Number((value / unit.threshold).toFixed(2))}${unit.suffix} MMK`;
+    }
+  }
+  return `${value.toLocaleString("en-US", { maximumFractionDigits: 2 })} MMK`;
+}
+
 export default function Reports() {
   const [data, setData] = useState<ReportData | null>(null);
+  const [assetTotals, setAssetTotals] = useState<{ count: number; value: number; priced: number } | null>(null);
   const [section, setSection] = useState<"" | Section>("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -119,6 +136,44 @@ export default function Reports() {
             : body?.message || "Unable to load reports.",
         );
       setData(normalize(body));
+      // Use the existing /assets endpoint so record-access scopes remain enforced.
+      if (normalize(body).sections.inventory) {
+        const assetsResponse = await fetch(`${API_URL}/assets`, {
+          headers: authHeaders(), cache: "no-store",
+        });
+        const assetsBody = await assetsResponse.json().catch(() => null);
+        if (assetsResponse.ok) {
+          const assets: Record<string, unknown>[] = Array.isArray(assetsBody)
+            ? assetsBody
+            : Array.isArray(assetsBody?.data)
+              ? assetsBody.data
+              : Array.isArray(assetsBody?.items)
+                ? assetsBody.items
+                : [];
+          let totalValue = 0;
+          let pricedAssets = 0;
+          for (const asset of assets) {
+            // Only use a real numeric purchase-cost field, never a fabricated value.
+            const amount = asset.purchaseCost;
+            if (amount !== null && amount !== undefined && String(amount).trim() !== "") {
+              const numeric = Number(amount);
+              if (Number.isFinite(numeric) && numeric >= 0) {
+                totalValue += numeric;
+                pricedAssets += 1;
+              }
+            }
+          }
+          setAssetTotals({
+            count: assets.length,
+            value: totalValue,
+            priced: pricedAssets,
+          });
+        } else {
+          setAssetTotals(null);
+        }
+      } else {
+        setAssetTotals(null);
+      }
       setError("");
     } catch (value) {
       setError(
@@ -222,6 +277,12 @@ export default function Reports() {
           <>
             <div className="reports-stats">
               {[
+                ["Total Assets", assetTotals?.count ?? "Unavailable"],
+                ["Total Asset Value", assetTotals === null
+                  ? "Unavailable"
+                  : assetTotals.priced === 0 && assetTotals.count > 0
+                    ? "No purchase costs recorded"
+                    : formatMMK(assetTotals.value)],
                 ["Active Inventory", data.inventory.total],
                 ["Available", data.inventory.available],
                 ["Assigned", data.inventory.assigned],
@@ -229,7 +290,7 @@ export default function Reports() {
               ].map(([label, value]) => (
                 <article key={String(label)}>
                   <span>{label}</span>
-                  <strong>{safeNumber(value).toLocaleString()}</strong>
+                  <strong>{typeof value === "number" ? value.toLocaleString() : String(value)}</strong>
                 </article>
               ))}
             </div>
