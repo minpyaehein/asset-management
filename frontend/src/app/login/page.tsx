@@ -107,6 +107,12 @@ export default function LoginPage() {
 
       const result = body as LoginResponse;
 
+      if ((result as LoginResponse & { challengeId?: string; nextStep?: string }).challengeId) {
+        const challenge = result as LoginResponse & { challengeId: string; nextStep: string };
+        sessionStorage.setItem("assetManagementMfaChallenge", challenge.challengeId);
+        router.replace(challenge.nextStep === "setup" ? "/mfa/setup" : "/mfa/verify");
+        return;
+      }
       if (!result.accessToken) {
         throw new Error("The server did not return an access token.");
       }

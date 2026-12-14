@@ -1,4 +1,5 @@
 "use client";
+
 import {
   type FormEvent,
   useCallback,
@@ -55,37 +56,40 @@ const emptyForm = (): UserForm => ({
   roleId: "",
   status: "Active",
 });
-const sessionId = () => {
-  const n = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      "0",
-  );
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
+
+function responseMessage(
+  body: { message?: string | string[] } | null,
+  fallback: string,
+): string {
+  return Array.isArray(body?.message)
+    ? body.message.join(", ")
+    : body?.message || fallback;
+}
 
 export default function UserManagement() {
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null),
-    [permission, setPermission] = useState<Permission | null>(null),
-    [users, setUsers] = useState<UserRecord[]>([]),
-    [roles, setRoles] = useState<RoleOption[]>([]),
-    [form, setForm] = useState<UserForm>(emptyForm),
-    [editingId, setEditingId] = useState<number | null>(null),
-    [viewingUser, setViewingUser] = useState<UserRecord | null>(null),
-    [formOpen, setFormOpen] = useState(false),
-    [accessLoading, setAccessLoading] = useState(true),
-    [loading, setLoading] = useState(true),
-    [page, setPage] = useState(1),
-    [saving, setSaving] = useState(false),
-    [busyId, setBusyId] = useState<number | null>(null),
-    [error, setError] = useState(""),
-    [success, setSuccess] = useState(""),
-    [search, setSearch] = useState("");
-  const canView = permission?.canView === true,
-    canAdd = permission?.canAdd === true,
-    canEdit = permission?.canEdit === true,
-    canDeactivate = permission?.canDeactivate === true,
-    canExport = permission?.canExport === true;
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [permission, setPermission] = useState<Permission | null>(null);
+  const [users, setUsers] = useState<UserRecord[]>([]);
+  const [roles, setRoles] = useState<RoleOption[]>([]);
+  const [form, setForm] = useState<UserForm>(emptyForm);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [viewingUser, setViewingUser] = useState<UserRecord | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [accessLoading, setAccessLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [search, setSearch] = useState("");
+
+  const canView = permission?.canView === true;
+  const canAdd = permission?.canAdd === true;
+  const canEdit = permission?.canEdit === true;
+  const canDeactivate = permission?.canDeactivate === true;
+  const canExport = permission?.canExport === true;
+
   const headers = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
     return {
@@ -94,72 +98,47 @@ export default function UserManagement() {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
   }, []);
+
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
-
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
-
-      if (!token) {
+      if (!token)
         throw new Error("Your login session has expired. Sign in again.");
-      }
-
       const requestHeaders = {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
       };
-
       const userResponse = await fetch(`${API_URL}/users/me`, {
         headers: requestHeaders,
         cache: "no-store",
       });
-
       const userBody = await userResponse.json().catch(() => null);
-
-      if (!userResponse.ok) {
+      if (!userResponse.ok)
         throw new Error(
-          userBody?.message ?? "Unable to load the current user.",
+          responseMessage(userBody, "Unable to load current user."),
         );
-      }
-
-      const currentUser = userBody as CurrentUser;
-
-      if (currentUser.status !== "Active") {
+      const user = userBody as CurrentUser;
+      if (user.status !== "Active")
         throw new Error("Your account is inactive.");
-      }
-
-      const roleResponse = await fetch(
-        `${API_URL}/roles/${currentUser.roleId}`,
-        {
-          headers: requestHeaders,
-          cache: "no-store",
-        },
-      );
-
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
+        headers: requestHeaders,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-
-      if (!roleResponse.ok) {
+      if (!roleResponse.ok)
         throw new Error(
-          roleBody?.message ?? "Unable to load the assigned role.",
+          responseMessage(roleBody, "Unable to load assigned role."),
         );
-      }
-
-      const assignedRole = roleBody as AssignedRole;
-
-      if (!assignedRole.isActive) {
-        throw new Error("Your assigned role is inactive.");
-      }
-
-      const userManagementPermission =
-        assignedRole.permissions.find(
-          (permission) => permission.module === "User Management",
-        ) ?? null;
-
-      setCurrentUserId(currentUser.id);
-      setPermission(userManagementPermission);
-
-      sessionStorage.setItem("assetManagementUserId", String(currentUser.id));
+      const role = roleBody as AssignedRole;
+      if (!role.isActive) throw new Error("Your assigned role is inactive.");
+      setCurrentUserId(user.id);
+      setPermission(
+        role.permissions.find((item) => item.module === "User Management") ??
+          null,
+      );
+      sessionStorage.setItem("assetManagementUserId", String(user.id));
     } catch (value) {
       setCurrentUserId(null);
       setPermission(null);
@@ -172,6 +151,7 @@ export default function UserManagement() {
       setAccessLoading(false);
     }
   }, []);
+
   const load = useCallback(async () => {
     if (!currentUserId || !canView) {
       setLoading(false);
@@ -183,22 +163,28 @@ export default function UserManagement() {
         fetch(`${API_URL}/users`, { headers: headers(), cache: "no-store" }),
         fetch(`${API_URL}/roles`, { headers: headers(), cache: "no-store" }),
       ]);
-      const [u, r] = await Promise.all([ur.json(), rr.json()]);
-      if (!ur.ok) throw new Error(u?.message);
-      if (!rr.ok) throw new Error(r?.message);
+      const [u, r] = await Promise.all([
+        ur.json().catch(() => null),
+        rr.json().catch(() => null),
+      ]);
+      if (!ur.ok) throw new Error(responseMessage(u, "Unable to load users."));
+      if (!rr.ok) throw new Error(responseMessage(r, "Unable to load roles."));
       setUsers(Array.isArray(u) ? u : []);
       setRoles(
         Array.isArray(r)
-          ? r.filter((x: RoleOption) => x.isActive !== false)
+          ? r.filter((role: RoleOption) => role.isActive !== false)
           : [],
       );
       setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load users.");
+    } catch (value) {
+      setError(
+        value instanceof Error ? value.message : "Unable to load users.",
+      );
     } finally {
       setLoading(false);
     }
-  }, [canView, currentUserId, headers]);
+  }, [currentUserId, canView, headers]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
@@ -207,60 +193,80 @@ export default function UserManagement() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void load();
   }, [accessLoading, canView, load]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPage(1);
+  }, [search]);
+
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return !q
+    const term = search.trim().toLowerCase();
+    return !term
       ? users
-      : users.filter((u) =>
-          [u.username, u.fullName, u.email, u.role?.name, u.status].some((v) =>
-            String(v ?? "")
+      : users.filter((user) =>
+          [
+            user.username,
+            user.fullName,
+            user.email,
+            user.role?.name,
+            user.status,
+          ].some((value) =>
+            String(value ?? "")
               .toLowerCase()
-              .includes(q),
+              .includes(term),
           ),
         );
-  }, [search, users]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setPage(1), [search]);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)),
-    safePage = Math.min(page, totalPages),
-    start = (safePage - 1) * PAGE_SIZE,
-    paged = filtered.slice(start, start + PAGE_SIZE);
-  const openCreate = () => {
-    if (!canAdd) return setError("Add permission is required.");
+  }, [users, search]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const start = (safePage - 1) * PAGE_SIZE;
+  const paged = filtered.slice(start, start + PAGE_SIZE);
+
+  function openCreate() {
+    if (!canAdd) {
+      setError("Add permission is required.");
+      return;
+    }
     setForm(emptyForm());
     setEditingId(null);
     setFormOpen(true);
     setError("");
     setSuccess("");
-  };
-  const openEdit = (u: UserRecord) => {
-    if (!canEdit) return setError("Edit permission is required.");
+  }
+  function openEdit(user: UserRecord) {
+    if (!canEdit) {
+      setError("Edit permission is required.");
+      return;
+    }
     setForm({
-      username: u.username,
-      fullName: u.fullName,
-      email: u.email ?? "",
+      username: user.username,
+      fullName: user.fullName,
+      email: user.email ?? "",
       password: "",
-      roleId: String(u.roleId),
-      status: u.status,
+      roleId: String(user.roleId),
+      status: user.status,
     });
-    setEditingId(u.id);
+    setEditingId(user.id);
     setViewingUser(null);
     setFormOpen(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-  const close = () => {
+  }
+  function close() {
     setForm(emptyForm());
     setEditingId(null);
     setFormOpen(false);
-  };
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const create = editingId === null;
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const creating = editingId === null;
+    if (creating && !canAdd) return setError("Add permission is required.");
+    if (!creating && !canEdit) return setError("Edit permission is required.");
     if (!form.username.trim() || !form.fullName.trim() || !form.roleId)
       return setError("Username, full name, and role are required.");
-    if (create && form.password.length < 8)
+    if (creating && form.password.length < 8)
       return setError("Password must contain at least 8 characters.");
     setSaving(true);
+    setError("");
     try {
       const payload: Record<string, unknown> = {
         username: form.username.trim(),
@@ -269,62 +275,108 @@ export default function UserManagement() {
         roleId: Number(form.roleId),
         status: form.status,
       };
-      if (create) payload.password = form.password;
-      const r = await fetch(
-          create ? `${API_URL}/users` : `${API_URL}/users/${editingId}`,
-          {
-            method: create ? "POST" : "PATCH",
-            headers: headers(true),
-            body: JSON.stringify(payload),
-          },
-        ),
-        b = await r.json().catch(() => null);
-      if (!r.ok)
-        throw new Error(
-          Array.isArray(b?.message) ? b.message.join(", ") : b?.message,
-        );
+      if (creating) payload.password = form.password;
+      const response = await fetch(
+        creating ? `${API_URL}/users` : `${API_URL}/users/${editingId}`,
+        {
+          method: creating ? "POST" : "PATCH",
+          headers: headers(true),
+          body: JSON.stringify(payload),
+        },
+      );
+      const body = await response.json().catch(() => null);
+      if (!response.ok)
+        throw new Error(responseMessage(body, "Unable to save user."));
       setSuccess(
-        create ? "User created successfully." : "User updated successfully.",
+        creating ? "User created successfully." : "User updated successfully.",
       );
       close();
       await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save user.");
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Unable to save user.");
     } finally {
       setSaving(false);
     }
   }
-  async function action(u: UserRecord, kind: "status" | "reset") {
-    if (kind === "status" && u.id === currentUserId && u.status === "Active")
-      return setError("You cannot deactivate your own account.");
+
+  async function resetQr(user: UserRecord) {
+    if (!canEdit || permission?.access !== "All" || user.id === currentUserId)
+      return;
     if (
       !window.confirm(
-        kind === "reset"
-          ? `Reset password for ${u.username} to Default@12345?`
-          : `${u.status === "Active" ? "Deactivate" : "Activate"} ${u.username}?`,
+        `Reset MFA for ${user.username}? Their active session and authenticator enrollment will be revoked.`,
       )
     )
       return;
-    setBusyId(u.id);
+    const code = window.prompt(
+      "Enter your current six-digit administrator authenticator code:",
+    );
+    if (!code) return;
+    if (!/^\d{6}$/.test(code.trim()))
+      return setError("Enter a valid six-digit code.");
+    setBusyId(user.id);
+    setError("");
+    setSuccess("");
     try {
-      const r = await fetch(
-          kind === "reset"
-            ? `${API_URL}/users/${u.id}/reset-password`
-            : `${API_URL}/users/${u.id}/status`,
-          {
-            method: "PATCH",
-            headers: headers(true),
-            ...(kind === "status"
-              ? {
-                  body: JSON.stringify({
-                    status: u.status === "Active" ? "Inactive" : "Active",
-                  }),
-                }
-              : {}),
-          },
-        ),
-        b = await r.json().catch(() => null);
-      if (!r.ok) throw new Error(b?.message);
+      const response = await fetch(`${API_URL}/users/${user.id}/reset-mfa`, {
+        method: "POST",
+        headers: headers(true),
+        body: JSON.stringify({ code: code.trim() }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok)
+        throw new Error(responseMessage(body, "MFA reset failed."));
+      setSuccess(
+        body?.message ??
+          "MFA reset successfully. User must scan a new QR code at next login.",
+      );
+      await load();
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "MFA reset failed.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function action(user: UserRecord, kind: "status" | "reset") {
+    if (kind === "reset" && !canEdit)
+      return setError("Edit permission is required.");
+    if (kind === "status" && !canDeactivate)
+      return setError("Deactivate permission is required.");
+    if (
+      kind === "status" &&
+      user.id === currentUserId &&
+      user.status === "Active"
+    )
+      return setError("You cannot deactivate your own account.");
+    const question =
+      kind === "reset"
+        ? `Reset password for ${user.username} to Default@12345?`
+        : `${user.status === "Active" ? "Deactivate" : "Activate"} ${user.username}?`;
+    if (!window.confirm(question)) return;
+    setBusyId(user.id);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await fetch(
+        kind === "reset"
+          ? `${API_URL}/users/${user.id}/reset-password`
+          : `${API_URL}/users/${user.id}/status`,
+        {
+          method: "PATCH",
+          headers: headers(true),
+          ...(kind === "status"
+            ? {
+                body: JSON.stringify({
+                  status: user.status === "Active" ? "Inactive" : "Active",
+                }),
+              }
+            : {}),
+        },
+      );
+      const body = await response.json().catch(() => null);
+      if (!response.ok)
+        throw new Error(responseMessage(body, "Action failed."));
       setSuccess(
         kind === "reset"
           ? "Password reset. Temporary password: Default@12345"
@@ -332,36 +384,42 @@ export default function UserManagement() {
       );
       setViewingUser(null);
       await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Action failed.");
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Action failed.");
     } finally {
       setBusyId(null);
     }
   }
+
   function exportCsv() {
-    const data = [
+    const rows = [
       ["Username", "Full Name", "Email", "Role", "Status", "Created"],
-      ...filtered.map((u) => [
-        u.username,
-        u.fullName,
-        u.email ?? "",
-        u.role?.name ?? "",
-        u.status,
-        new Date(u.createdAt).toLocaleDateString(),
+      ...filtered.map((user) => [
+        user.username,
+        user.fullName,
+        user.email ?? "",
+        user.role?.name ?? "",
+        user.status,
+        new Date(user.createdAt).toLocaleDateString(),
       ]),
     ];
-    const csv = data
-        .map((r) =>
-          r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","),
-        )
-        .join("\n"),
-      url = URL.createObjectURL(new Blob([csv], { type: "text/csv" })),
-      a = document.createElement("a");
-    a.href = url; 
-    a.download = "users.csv";
-    a.click();
+    const csv = rows
+      .map((row) =>
+        row
+          .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+          .join(","),
+      )
+      .join("\n");
+    const url = URL.createObjectURL(
+      new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "users.csv";
+    anchor.click();
     URL.revokeObjectURL(url);
   }
+
   if (accessLoading)
     return (
       <main className="user-loading">
@@ -371,27 +429,22 @@ export default function UserManagement() {
         </div>
       </main>
     );
-if (!canView) {
-  return (
-    <Master>
-      <section className="content">
-        <div className="user-denied">
-          <h1>Access denied</h1>
-          <p>
-            Your assigned role does not have View permission
-            for User Management.
-          </p>
-
-          {error && (
-            <p className="user-message user-error">
-              {error}
+  if (!canView)
+    return (
+      <Master>
+        <section className="content">
+          <div className="user-denied">
+            <h1>Access denied</h1>
+            <p>
+              Your assigned role does not have View permission for User
+              Management.
             </p>
-          )}
-        </div>
-      </section>
-    </Master>
-  );
-}
+            {error && <p className="user-message user-error">{error}</p>}
+          </div>
+        </section>
+      </Master>
+    );
+
   return (
     <Master>
       <section className="content user-page-wrap">
@@ -403,19 +456,32 @@ if (!canView) {
           </div>
           <div>
             {canExport && (
-              <button className="btn" onClick={exportCsv}>
+              <button className="btn" type="button" onClick={exportCsv}>
                 Export CSV
               </button>
             )}
             {canAdd && !formOpen && (
-              <button className="btn primary" onClick={openCreate}>
+              <button
+                className="btn primary"
+                type="button"
+                onClick={openCreate}
+              >
                 Create New User
               </button>
             )}
           </div>
         </header>
-        {error && <div className="user-message user-error">{error}</div>}
-        {success && <div className="user-message user-success">{success}</div>}
+        {error && (
+          <div className="user-message user-error" role="alert">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="user-message user-success" role="status">
+            {success}
+          </div>
+        )}
+
         {viewingUser && (
           <div
             className="user-modal-bg"
@@ -423,7 +489,7 @@ if (!canView) {
           >
             <section
               className="user-modal"
-              onMouseDown={(e) => e.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
             >
               <header>
                 <div>
@@ -431,31 +497,46 @@ if (!canView) {
                   <h2>{viewingUser.fullName}</h2>
                   <p>@{viewingUser.username}</p>
                 </div>
-                <button onClick={() => setViewingUser(null)}>×</button>
+                <button type="button" onClick={() => setViewingUser(null)}>
+                  ×
+                </button>
               </header>
               <div className="user-detail-grid">
-                {[
-                  ["Username", viewingUser.username],
-                  ["Full Name", viewingUser.fullName],
-                  ["Email", viewingUser.email || "Not provided"],
-                  ["Role", viewingUser.role?.name || "Unassigned"],
-                  ["Status", viewingUser.status],
-                  ["Created", new Date(viewingUser.createdAt).toLocaleString()],
-                  ["Updated", new Date(viewingUser.updatedAt).toLocaleString()],
-                ].map(([k, v]) => (
-                  <div key={k}>
-                    <span>{k}</span>
-                    <strong>{v}</strong>
+                {(
+                  [
+                    ["Username", viewingUser.username],
+                    ["Full Name", viewingUser.fullName],
+                    ["Email", viewingUser.email || "Not provided"],
+                    ["Role", viewingUser.role?.name || "Unassigned"],
+                    ["Status", viewingUser.status],
+                    [
+                      "Created",
+                      new Date(viewingUser.createdAt).toLocaleString(),
+                    ],
+                    [
+                      "Updated",
+                      new Date(viewingUser.updatedAt).toLocaleString(),
+                    ],
+                  ] as string[][]
+                ).map(([key, value]) => (
+                  <div key={key}>
+                    <span>{key}</span>
+                    <strong>{value}</strong>
                   </div>
                 ))}
               </div>
               <footer>
-                <button className="btn" onClick={() => setViewingUser(null)}>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setViewingUser(null)}
+                >
                   Close
                 </button>
                 {canEdit && (
                   <button
                     className="btn primary"
+                    type="button"
                     disabled={viewingUser.status !== "Active"}
                     onClick={() => openEdit(viewingUser)}
                   >
@@ -466,6 +547,7 @@ if (!canView) {
             </section>
           </div>
         )}
+
         {formOpen && (
           <section className="user-card user-editor">
             <header>
@@ -473,7 +555,9 @@ if (!canView) {
                 <h2>{editingId === null ? "Create New User" : "Edit User"}</h2>
                 <p>Enter account information and choose an active role.</p>
               </div>
-              <button onClick={close}>×</button>
+              <button type="button" onClick={close}>
+                ×
+              </button>
             </header>
             <form onSubmit={save}>
               <div className="user-form-grid">
@@ -481,8 +565,11 @@ if (!canView) {
                   Username
                   <input
                     value={form.username}
-                    onChange={(e) =>
-                      setForm((c) => ({ ...c, username: e.target.value }))
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        username: event.target.value,
+                      }))
                     }
                     required
                   />
@@ -491,8 +578,11 @@ if (!canView) {
                   Full Name
                   <input
                     value={form.fullName}
-                    onChange={(e) =>
-                      setForm((c) => ({ ...c, fullName: e.target.value }))
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        fullName: event.target.value,
+                      }))
                     }
                     required
                   />
@@ -502,8 +592,11 @@ if (!canView) {
                   <input
                     type="email"
                     value={form.email}
-                    onChange={(e) =>
-                      setForm((c) => ({ ...c, email: e.target.value }))
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        email: event.target.value,
+                      }))
                     }
                   />
                 </label>
@@ -511,15 +604,18 @@ if (!canView) {
                   Role
                   <select
                     value={form.roleId}
-                    onChange={(e) =>
-                      setForm((c) => ({ ...c, roleId: e.target.value }))
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        roleId: event.target.value,
+                      }))
                     }
                     required
                   >
                     <option value="">Select role</option>
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
+                    {roles.map((role) => (
+                      <option key={role.id} value={role.id}>
+                        {role.name}
                       </option>
                     ))}
                   </select>
@@ -528,15 +624,15 @@ if (!canView) {
                   Status
                   <select
                     value={form.status}
-                    onChange={(e) =>
-                      setForm((c) => ({
-                        ...c,
-                        status: e.target.value as UserStatus,
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        status: event.target.value as UserStatus,
                       }))
                     }
                   >
-                    <option>Active</option>
-                    <option>Inactive</option>
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
                   </select>
                 </label>
                 {editingId === null && (
@@ -546,8 +642,11 @@ if (!canView) {
                       type="password"
                       minLength={8}
                       value={form.password}
-                      onChange={(e) =>
-                        setForm((c) => ({ ...c, password: e.target.value }))
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          password: event.target.value,
+                        }))
                       }
                       required
                     />
@@ -555,24 +654,48 @@ if (!canView) {
                 )}
               </div>
               <footer>
+                <div>
                 {editingId !== null && canEdit && (
                   <button
                     className="btn reset"
                     type="button"
                     disabled={busyId === editingId}
                     onClick={() => {
-                      const u = users.find((x) => x.id === editingId);
-                      if (u) void action(u, "reset");
+                      const user = users.find((item) => item.id === editingId);
+                      if (user) void action(user, "reset");
                     }}
                   >
                     Reset Password
                   </button>
                 )}
+                {editingId !== null &&
+                  canEdit &&
+                  permission?.access === "All" &&
+                  editingId !== currentUserId && (
+                    <button
+                      className="btn reset"
+                      type="button"
+                      disabled={busyId === editingId}
+                      onClick={() => {
+                        const user = users.find(
+                          (item) => item.id === editingId,
+                        );
+                        if (user) void resetQr(user);
+                      }}
+                    >
+                      Reset QR
+                    </button>
+                  )}
+                </div>
                 <div>
                   <button className="btn" type="button" onClick={close}>
                     Cancel
                   </button>
-                  <button className="btn primary" disabled={saving}>
+                  <button
+                    className="btn primary"
+                    type="submit"
+                    disabled={saving}
+                  >
                     {saving
                       ? "Saving..."
                       : editingId === null
@@ -584,6 +707,7 @@ if (!canView) {
             </form>
           </section>
         )}
+
         <section className="user-card">
           <div className="user-toolbar">
             <div>
@@ -597,7 +721,7 @@ if (!canView) {
               <input
                 placeholder="Search users"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(event) => setSearch(event.target.value)}
               />
             </div>
           </div>
@@ -627,56 +751,61 @@ if (!canView) {
                     </td>
                   </tr>
                 ) : (
-                  paged.map((u) => (
+                  paged.map((user) => (
                     <tr
-                      key={u.id}
-                      className={u.status === "Inactive" ? "inactive" : ""}
+                      key={user.id}
+                      className={user.status === "Inactive" ? "inactive" : ""}
                     >
                       <td>
                         <div className="user-identity">
                           <span>
-                            {u.fullName
+                            {user.fullName
                               .split(/\s+/)
                               .slice(0, 2)
-                              .map((x) => x[0])
+                              .map((part) => part[0])
                               .join("")
                               .toUpperCase()}
                           </span>
                           <div>
-                            <strong>{u.fullName}</strong>
-                            <small>@{u.username}</small>
+                            <strong>{user.fullName}</strong>
+                            <small>@{user.username}</small>
                           </div>
                         </div>
                       </td>
-                      <td>{u.email || "Not provided"}</td>
+                      <td>{user.email || "Not provided"}</td>
                       <td>
                         <span className="role-chip">
-                          {u.role?.name || "Unassigned"}
+                          {user.role?.name || "Unassigned"}
                         </span>
                       </td>
                       <td>
                         <span
-                          className={`status-chip ${u.status.toLowerCase()}`}
+                          className={`status-chip ${user.status.toLowerCase()}`}
                         >
-                          {u.status}
+                          {user.status}
                         </span>
                       </td>
-                      <td>{new Date(u.createdAt).toLocaleDateString()}</td>
+                      <td>{new Date(user.createdAt).toLocaleDateString()}</td>
                       <td>
                         <div className="user-actions">
-                          <button onClick={() => setViewingUser(u)}>
+                          <button
+                            type="button"
+                            onClick={() => setViewingUser(user)}
+                          >
                             View
                           </button>
                           {canEdit && (
                             <button
-                              disabled={u.status !== "Active"}
-                              onClick={() => openEdit(u)}
+                              type="button"
+                              disabled={user.status !== "Active"}
+                              onClick={() => openEdit(user)}
                             >
                               Edit
                             </button>
                           )}
                           {canDeactivate &&
-                            (u.id === currentUserId && u.status === "Active" ? (
+                            (user.id === currentUserId &&
+                            user.status === "Active" ? (
                               <span
                                 className="current-user-badge"
                                 title="This is your signed-in account"
@@ -686,15 +815,18 @@ if (!canView) {
                               </span>
                             ) : (
                               <button
+                                type="button"
                                 className={
-                                  u.status === "Active" ? "danger" : "success"
+                                  user.status === "Active"
+                                    ? "danger"
+                                    : "success"
                                 }
-                                disabled={busyId === u.id}
-                                onClick={() => void action(u, "status")}
+                                disabled={busyId === user.id}
+                                onClick={() => void action(user, "status")}
                               >
-                                {busyId === u.id
+                                {busyId === user.id
                                   ? "Updating..."
-                                  : u.status === "Active"
+                                  : user.status === "Active"
                                     ? "Deactivate"
                                     : "Activate"}
                               </button>
@@ -716,23 +848,27 @@ if (!canView) {
               </p>
               <div>
                 <button
+                  type="button"
                   disabled={safePage === 1}
                   onClick={() => setPage(safePage - 1)}
                 >
                   Previous
                 </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(
-                  (n) => (
-                    <button
-                      className={n === safePage ? "active" : ""}
-                      key={n}
-                      onClick={() => setPage(n)}
-                    >
-                      {n}
-                    </button>
-                  ),
-                )}
+                {Array.from(
+                  { length: totalPages },
+                  (_, index) => index + 1,
+                ).map((number) => (
+                  <button
+                    type="button"
+                    className={number === safePage ? "active" : ""}
+                    key={number}
+                    onClick={() => setPage(number)}
+                  >
+                    {number}
+                  </button>
+                ))}
                 <button
+                  type="button"
                   disabled={safePage === totalPages}
                   onClick={() => setPage(safePage + 1)}
                 >

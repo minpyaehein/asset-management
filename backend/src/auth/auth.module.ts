@@ -9,11 +9,18 @@ import { AuthService } from "./auth.service";
 import { LoginRateLimitService } from "./login-rate-limit.service";
 import { JwtStrategy } from "./jwt.strategy";
 import { SessionModule } from "./session.module";
+import { MfaChallenge } from "./mfa-challenge.entity";
+import { UserMfa } from "./user-mfa.entity";
+import { MfaRecoveryCode } from "./mfa-recovery-code.entity";
+import { MfaChallengeService } from "./mfa-challenge.service";
+import { MfaCryptoService } from "./mfa-crypto.service";
+import { MfaEnrollmentService } from "./mfa-enrollment.service";
+import { MfaVerificationService } from "./mfa-verification.service";
 
 @Module({
   imports: [
     ConfigModule,
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, MfaChallenge, UserMfa, MfaRecoveryCode]),
 
     PassportModule.register({
       defaultStrategy: "jwt",
@@ -36,7 +43,7 @@ import { SessionModule } from "./session.module";
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, LoginRateLimitService],
+  providers: [AuthService, JwtStrategy, LoginRateLimitService, MfaChallengeService, MfaCryptoService, MfaEnrollmentService, MfaVerificationService],
   exports: [AuthService, JwtModule, PassportModule],
 })
 export class AuthModule {}

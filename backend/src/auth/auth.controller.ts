@@ -1,4 +1,4 @@
-import { Body, Controller, Ip, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Ip, Post, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { LoginRateLimitService } from './login-rate-limit.service';
 import { LoginDto } from './dto/login.dto';
@@ -23,4 +23,28 @@ export class AuthController {
   logout(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.logout(user.id, user.sessionId);
   }
+  @Post('mfa/setup')
+  setup(@Body() body: { challengeId: string }) {
+    if (!body?.challengeId) throw new BadRequestException('Challenge ID required.');
+    return this.authService.setupMfa(body.challengeId);
+  }
+
+  @Post('mfa/confirm')
+  confirm(@Body() body: { challengeId: string; code: string }) {
+    if (!body?.challengeId || !/^\d{6}$/.test(body.code ?? '')) throw new BadRequestException('Invalid MFA input.');
+    return this.authService.confirmMfa(body.challengeId, body.code);
+  }
+
+  @Post('mfa/verify')
+  verify(@Body() body: { challengeId: string; code: string }) {
+    if (!body?.challengeId || !/^\d{6}$/.test(body.code ?? '')) throw new BadRequestException('Invalid MFA input.');
+    return this.authService.verifyMfa(body.challengeId, body.code);
+  }
+
+  @Post('mfa/recovery')
+  recovery(@Body() body: { challengeId: string; code: string }) {
+    if (!body?.challengeId || !body.code) throw new BadRequestException('Invalid recovery input.');
+    return this.authService.recoverMfa(body.challengeId, body.code);
+  }
+
 }

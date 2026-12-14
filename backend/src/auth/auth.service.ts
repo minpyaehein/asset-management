@@ -6,6 +6,9 @@ import { Repository } from "typeorm";
 import { User, UserStatus } from "../users/entities/user.entity";
 import { LoginDto } from "./dto/login.dto";
 import { SessionService } from "./session.service";
+import { MfaChallengeService } from "./mfa-challenge.service";
+import { MfaEnrollmentService } from "./mfa-enrollment.service";
+import { MfaVerificationService } from "./mfa-verification.service";
 
 @Injectable()
 export class AuthService {
@@ -15,6 +18,9 @@ export class AuthService {
     private readonly userRepository: Repository<User>,
     private readonly jwtService: JwtService,
     private readonly sessions: SessionService,
+    private readonly challenges: MfaChallengeService,
+    private readonly enrollment: MfaEnrollmentService,
+    private readonly verification: MfaVerificationService,
   ) {}
 
   async login(dto: LoginDto) {
@@ -46,6 +52,30 @@ export class AuthService {
       throw new UnauthorizedException("Invalid login credentials.");
     }
 
+    return this.challenges.create(user.id);
+  }
+
+  setupMfa(challengeId: string) { return this.enrollment.setup(challengeId); }
+  async confirmMfa(challengeId: string, code: string) {
+    const result = await this.enrollment.confirm(challengeId, code);
+    const login = await this.finishMfaLogin(result.userId);
+    return { ...login, recoveryCodes: result.recoveryCodes };
+  }
+  async verifyMfa(challengeId: string, code: string) {
+    const userId = await this.verification.verifyTotp(challengeId, code);
+    return this.finishMfaLogin(userId);
+  }
+  async recoverMfa(challengeId: string, code: string) {
+    const userId = await this.verification.verifyRecovery(challengeId, code);
+    return this.finishMfaLogin(userId);
+  }
+  private async finishMfaLogin(userId: number) {
+    const user = await this.userRepository.findOne({
+      where: { id: userId }, relations: { role: { permissions: true } },
+    });
+    if (!user || user.status !== UserStatus.ACTIVE || !user.role?.isActive) {
+      throw new UnauthorizedException("Account is unavailable.");
+    }
     const normalizedRoleName = user.role.name.trim().toLowerCase();
     const hasAdminRoleName =
       normalizedRoleName === "admin" ||

@@ -17,11 +17,12 @@ import { CreateUserDto } from "./dto/create-user.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import { UsersService } from "./users.service";
+import { ResetMfaService } from "./reset-mfa.service";
 
 @Controller("users")
 @UseGuards(JwtAuthGuard)
 export class UsersController {
-  constructor(private readonly service: UsersService) {}
+  constructor(private readonly service: UsersService, private readonly resetMfaService: ResetMfaService) {}
 
   @Get()
   findAll(@CurrentUser() user: AuthenticatedUser) {
@@ -72,6 +73,16 @@ export class UsersController {
     );
   }
 
+  @Post(":id/reset-mfa")
+  resetMfa(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() body: { code: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() request: Request,
+  ) {
+    return this.resetMfaService.reset(id, user.id, body?.code ?? "", request.ip ?? null);
+  }
+
   @Patch(":id/reset-password")
   resetPassword(
     @Param("id", ParseIntPipe) id: number,
@@ -81,4 +92,3 @@ export class UsersController {
     return this.service.resetPassword(id, user.id, request.ip ?? null);
   }
 }
-
