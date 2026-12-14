@@ -90,5 +90,3 @@ export class SoftwareManagementController {
     return value as SoftwareRecordType;
   }
 }
-
-

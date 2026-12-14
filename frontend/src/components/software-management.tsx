@@ -41,6 +41,7 @@ type RoleResponse = {
 type AssetResponse = {
   id: number;
   assetTag: string;
+  category?: string | null;
   name?: string | null;
   assetName?: string | null;
   product?: string | null;
@@ -71,7 +72,8 @@ const config: Record<
 > = {
   licenses: {
     title: "Software Licenses",
-    intro: "Manage license keys, purchased seats, purchase dates, and license end dates.",
+    intro:
+      "Manage license keys, purchased seats, purchase dates, and license end dates.",
     endpoint: "licenses",
     fields: [
       { key: "product", label: "Product" },
@@ -95,20 +97,12 @@ const config: Record<
       { key: "notes", label: "Notes", optional: true },
     ],
   },
-
 };
 
-function sessionUserId() {
-  const value = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      "0",
-  );
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
 function recordStatus(row: Row) {
   return row.isActive ? "Active" : "Inactive";
 }
+
 function readRows(body: unknown): Row[] {
   if (Array.isArray(body)) return body as Row[];
   if (body && typeof body === "object") {
@@ -117,6 +111,10 @@ function readRows(body: unknown): Row[] {
     if (Array.isArray(value.items)) return value.items as Row[];
   }
   return [];
+}
+
+function normalizeCategory(category?: string | null) {
+  return category?.trim() || "";
 }
 
 export default function SoftwareManagement() {
@@ -129,6 +127,7 @@ export default function SoftwareManagement() {
     installations: [],
   });
   const [assets, setAssets] = useState<AssetResponse[]>([]);
+  const [selectedAssetCategory, setSelectedAssetCategory] = useState("");
   const [assetsLoading, setAssetsLoading] = useState(false);
   const [licenseProducts, setLicenseProducts] = useState<Row[]>([]);
   const [licensesLoading, setLicensesLoading] = useState(false);
@@ -163,40 +162,60 @@ export default function SoftwareManagement() {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       };
     },
-    [userId],
+    [],
   );
+
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
-      if (!token) throw new Error("Your login session has expired. Sign in again.");
-      const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
-      const userResponse = await fetch(`${API_URL}/users/me`, { headers, cache: "no-store" });
+      if (!token)
+        throw new Error("Your login session has expired. Sign in again.");
+      const auth = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers: auth,
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
       if (userResponse.status === 401) {
         sessionStorage.clear();
         window.location.href = "/asset-management-system/login";
         return;
       }
-      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (!userResponse.ok)
+        throw new Error(userBody?.message ?? "Unable to load current user.");
       const user = userBody as UserResponse;
-      if (user.status !== "Active") throw new Error("Your user account is inactive.");
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers, cache: "no-store" });
+      if (user.status !== "Active")
+        throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
+        headers: auth,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok)
+        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
       const role = roleBody as RoleResponse;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
       setUserId(user.id);
       setCurrentUserName(user.fullName?.trim() || "");
-      setPermission(role.permissions.find((item) => item.module === "Software & Warranty") ?? null);
+      setPermission(
+        role.permissions.find((item) => item.module === "Software & Warranty") ??
+          null,
+      );
     } catch (value) {
       setPermission(null);
-      setError(value instanceof Error ? value.message : "Unable to load permissions.");
+      setError(
+        value instanceof Error ? value.message : "Unable to load permissions.",
+      );
     } finally {
       setAccessLoading(false);
     }
   }, []);
+
   const loadAssets = useCallback(async () => {
     if (!userId || !canView) return;
     setAssetsLoading(true);
@@ -222,7 +241,9 @@ export default function SoftwareManagement() {
       setAssets(
         loaded
           .filter((asset) => {
-            const status = String(asset.status ?? "").trim().toLowerCase();
+            const status = String(asset.status ?? "")
+              .trim()
+              .toLowerCase();
             return (
               asset.isActive !== false &&
               Boolean(asset.assetTag?.trim()) &&
@@ -311,28 +332,26 @@ export default function SoftwareManagement() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
   }, [loadAccess]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void loadRows();
   }, [accessLoading, canView, loadRows]);
+
   useEffect(() => {
-    if (
-      !accessLoading &&
-      canView &&
-      tab === "installations"
-    )
+    if (!accessLoading && canView && tab === "installations") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       void loadAssets();
-  }, [accessLoading, canView, loadAssets, tab]);
-  useEffect(() => {
-    if (!accessLoading && canView && tab === "installations")
       // eslint-disable-next-line react-hooks/set-state-in-effect
       void loadLicenseProducts();
-  }, [accessLoading, canView, loadLicenseProducts, tab]);
+    }
+  }, [accessLoading, canView, loadAssets, loadLicenseProducts, tab]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1);
   }, [search, filter, tab]);
+
   useEffect(() => {
     if (
       tab === "installations" &&
@@ -347,6 +366,34 @@ export default function SoftwareManagement() {
       }));
     }
   }, [currentUserName, editingId, form.installedBy, tab]);
+
+  useEffect(() => {
+    if (tab !== "installations" || !form.assetTag || selectedAssetCategory) {
+      return;
+    }
+    const matchedAsset = assets.find((a) => a.assetTag === form.assetTag);
+    const matchedCategory = normalizeCategory(matchedAsset?.category);
+    if (matchedCategory) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedAssetCategory(matchedCategory);
+    }
+  }, [assets, form.assetTag, selectedAssetCategory, tab]);
+
+  const assetCategories = useMemo(() => {
+    const categories = new Set<string>();
+    assets.forEach((asset) => {
+      const cat = normalizeCategory(asset.category);
+      if (cat) categories.add(cat);
+    });
+    return Array.from(categories).sort((a, b) => a.localeCompare(b));
+  }, [assets]);
+
+  const filteredAssets = useMemo(() => {
+    if (!selectedAssetCategory) return assets;
+    return assets.filter(
+      (asset) => normalizeCategory(asset.category) === selectedAssetCategory,
+    );
+  }, [assets, selectedAssetCategory]);
 
   const availableLicenseProducts = useMemo(() => {
     const products = new Map<string, Row>();
@@ -371,11 +418,13 @@ export default function SoftwareManagement() {
       return matchesSearch && (!filter || recordStatus(row) === filter);
     });
   }, [filter, rows, search, tab]);
+
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = visibleRows.slice(pageStart, pageStart + PAGE_SIZE);
   const filterOptions = ["Active", "Inactive"];
+
   function updateField(key: string, value: string) {
     setForm((old) => ({ ...old, [key]: value }));
     setFieldErrors((old) => {
@@ -385,16 +434,47 @@ export default function SoftwareManagement() {
       return next;
     });
   }
+
+  function handleAssetCategoryChange(nextCategory: string) {
+    setSelectedAssetCategory(nextCategory);
+    setForm((old) => {
+      if (!old.assetTag || !nextCategory) return old;
+      const match = assets.find((a) => a.assetTag === old.assetTag);
+      if (!match || normalizeCategory(match.category) !== nextCategory) {
+        return { ...old, assetTag: "" };
+      }
+      return old;
+    });
+    setFieldErrors((old) => {
+      if (!old.assetTag) return old;
+      const next = { ...old };
+      delete next.assetTag;
+      return next;
+    });
+  }
+
+  function handleAssetTagChange(nextAssetTag: string) {
+    updateField("assetTag", nextAssetTag);
+    if (!nextAssetTag) return;
+    const match = assets.find((a) => a.assetTag === nextAssetTag);
+    const cat = normalizeCategory(match?.category);
+    if (cat) {
+      setSelectedAssetCategory(cat);
+    }
+  }
+
   function resetForm(targetTab: Tab = tab, close = false) {
     setForm(
       targetTab === "installations" && currentUserName
         ? { installedBy: currentUserName, assignedUserId: "" }
         : { assignedUserId: "" },
     );
+    setSelectedAssetCategory("");
     setFieldErrors({});
     setEditingId(null);
     if (close) setFormOpen(false);
   }
+
   function changeTab(next: Tab) {
     setTab(next);
     setFilter("");
@@ -402,13 +482,17 @@ export default function SoftwareManagement() {
     resetForm(next, true);
     setViewingRow(null);
   }
+
   function editRow(row: Row) {
     if (!canEdit) return setError("Edit permission is required.");
     const next: Record<string, string> = {};
-    next.assignedUserId = row.assignedUserId == null ? "" : String(row.assignedUserId);
+    next.assignedUserId =
+      row.assignedUserId == null ? "" : String(row.assignedUserId);
     current.fields.forEach(({ key }) => {
       next[key] = row[key] == null ? "" : String(row[key]);
     });
+    const matchedAsset = assets.find((a) => a.assetTag === next.assetTag);
+    setSelectedAssetCategory(normalizeCategory(matchedAsset?.category));
     setForm(next);
     setFieldErrors({});
     setEditingId(row.id);
@@ -433,18 +517,27 @@ export default function SoftwareManagement() {
 
     if (tab === "installations") {
       const product = form.license?.trim() ?? "";
-      const installedDate = form.installedDate?.trim() ?? "";
-      // Client-side feedback; the backend remains the authority for all records.
-      const selectedAssetTag = String(form.assetTag ?? "").trim().toLowerCase();
-      const selectedLicense = String(form.license ?? "").trim().toLowerCase();
-      const duplicateInstallation = rows.installations.some((item) =>
-        item.id !== editingId &&
-        String(item.assetTag ?? "").trim().toLowerCase() === selectedAssetTag &&
-        String(item.license ?? "").trim().toLowerCase() === selectedLicense,
+      const selectedAssetTag = String(form.assetTag ?? "")
+        .trim()
+        .toLowerCase();
+      const selectedLicense = String(form.license ?? "")
+        .trim()
+        .toLowerCase();
+      const duplicateInstallation = rows.installations.some(
+        (item) =>
+          item.id !== editingId &&
+          String(item.assetTag ?? "")
+            .trim()
+            .toLowerCase() === selectedAssetTag &&
+          String(item.license ?? "")
+            .trim()
+            .toLowerCase() === selectedLicense,
       );
       if (selectedAssetTag && selectedLicense && duplicateInstallation) {
-        validationErrors.assetTag = "This asset already has the selected license installed.";
-        validationErrors.license = "This Asset Tag and License combination already exists.";
+        validationErrors.assetTag =
+          "This asset already has the selected license installed.";
+        validationErrors.license =
+          "This Asset Tag and License combination already exists.";
       }
 
       const license = licenseProducts.find(
@@ -470,9 +563,6 @@ export default function SoftwareManagement() {
           validationErrors.license = `${product} has an invalid purchased seat limit.`;
         else if (hasSeatLimit && used >= Number(seats))
           validationErrors.license = `${product} has reached its seat limit (${used}/${seats}).`;
-        const expiry = String(license.expiry ?? "").trim();
-        if (expiry && installedDate && installedDate > expiry)
-          validationErrors.installedDate = `Installed Date must be on or before ${expiry}.`;
       }
     }
 
@@ -663,9 +753,7 @@ export default function SoftwareManagement() {
           </article>
           <article>
             <span>Workspace</span>
-            <strong>
-              {tab === "licenses" ? "Licenses" : "Installs"}
-            </strong>
+            <strong>{tab === "licenses" ? "Licenses" : "Installs"}</strong>
           </article>
         </div>
 
@@ -764,11 +852,13 @@ export default function SoftwareManagement() {
             <div className="panel-body">
               <form onSubmit={save} noValidate>
                 <div className="software-form-grid">
-                    <AssignedUserSelect
-                      value={form.assignedUserId ?? ""}
-                      onChange={(assignedUserId) => updateField("assignedUserId", assignedUserId)}
-                      disabled={saving}
-                    />
+                  <AssignedUserSelect
+                    value={form.assignedUserId ?? ""}
+                    onChange={(assignedUserId) =>
+                      updateField("assignedUserId", assignedUserId)
+                    }
+                    disabled={saving}
+                  />
                   {current.fields.map((field) => {
                     const invalid = Boolean(fieldErrors[field.key]);
                     const errorId = `${field.key}-error`;
@@ -779,40 +869,89 @@ export default function SoftwareManagement() {
                       "aria-describedby": invalid ? errorId : undefined,
                       className: invalid ? "input-invalid" : "",
                     };
+                    if (field.type === "asset-select") {
+                      return (
+                        <div
+                          key={field.key}
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "1fr 1fr",
+                            gap: "1rem",
+                            gridColumn: "1 / -1",
+                          }}
+                        >
+                          <label>
+                            Asset Category
+                            <select
+                              value={selectedAssetCategory}
+                              onChange={(event) =>
+                                handleAssetCategoryChange(event.target.value)
+                              }
+                              disabled={assetsLoading || assets.length === 0}
+                            >
+                              <option value="">All asset categories</option>
+                              {assetCategories.map((category) => (
+                                <option key={category} value={category}>
+                                  {category}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            {field.label}
+                            <select
+                              {...common}
+                              onChange={(event) =>
+                                handleAssetTagChange(event.target.value)
+                              }
+                              disabled={
+                                assetsLoading || filteredAssets.length === 0
+                              }
+                            >
+                              <option value="">
+                                {assetsLoading
+                                  ? "Loading assets..."
+                                  : filteredAssets.length === 0
+                                    ? selectedAssetCategory
+                                      ? `No active assets in ${selectedAssetCategory}`
+                                      : "No active assets available"
+                                    : "Select asset tag"}
+                              </option>
+                              {filteredAssets.map((asset) => {
+                                const description =
+                                  asset.assetName?.trim() ||
+                                  asset.name?.trim() ||
+                                  asset.product?.trim() ||
+                                  asset.model?.trim() ||
+                                  "";
+                                return (
+                                  <option key={asset.id} value={asset.assetTag}>
+                                    {asset.assetTag}
+                                    {asset.category
+                                      ? ` · ${asset.category}`
+                                      : ""}
+                                    {description ? ` - ${description}` : ""}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            {invalid && (
+                              <span
+                                id={errorId}
+                                className="field-error"
+                                role="alert"
+                              >
+                                {fieldErrors[field.key]}
+                              </span>
+                            )}
+                          </label>
+                        </div>
+                      );
+                    }
                     return (
                       <label key={field.key}>
                         {field.label}
-                        {field.type === "asset-select" ? (
-                          <select
-                            {...common}
-                            onChange={(event) =>
-                              updateField(field.key, event.target.value)
-                            }
-                            disabled={assetsLoading || assets.length === 0}
-                          >
-                            <option value="">
-                              {assetsLoading
-                                ? "Loading assets..."
-                                : assets.length === 0
-                                  ? "No active assets available"
-                                  : "Select asset tag"}
-                            </option>
-                            {assets.map((asset) => {
-                              const description =
-                                asset.assetName?.trim() ||
-                                asset.name?.trim() ||
-                                asset.product?.trim() ||
-                                asset.model?.trim() ||
-                                "";
-                              return (
-                                <option key={asset.id} value={asset.assetTag}>
-                                  {asset.assetTag}
-                                  {description ? ` - ${description}` : ""}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        ) : field.type === "license-select" ? (
+                        {field.type === "license-select" ? (
                           <select
                             {...common}
                             onChange={(event) =>
@@ -1014,7 +1153,9 @@ export default function SoftwareManagement() {
                               {String(row[field.key] ?? "Inactive")}
                             </span>
                           ) : field.key === "seats" ? (
-                            row.seats === null || row.seats === undefined || String(row.seats).trim() === ""
+                            row.seats === null ||
+                            row.seats === undefined ||
+                            String(row.seats).trim() === ""
                               ? "Unlimited"
                               : String(row.seats)
                           ) : (

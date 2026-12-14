@@ -24,6 +24,7 @@ type RoleResponse = { id: number; isActive: boolean; permissions: Permission[] }
 type AssetOption = {
   id: number;
   assetTag: string;
+  category: string;
   brand: string | null;
   model: string | null;
   status: string;
@@ -53,11 +54,21 @@ type AccessResponse = {
   roleName: string;
   permission: Permission;
 };
-type FormState = { assetId: string; employeeId: string; assignedUserId: string; notes: string };
+type FormState = {
+  assetId: string;
+  employeeId: string;
+  assignedUserId: string;
+  notes: string;
+};
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
-const emptyForm = (): FormState => ({ assetId: "", employeeId: "", assignedUserId: "", notes: "" });
+const emptyForm = (): FormState => ({
+  assetId: "",
+  employeeId: "",
+  assignedUserId: "",
+  notes: "",
+});
 function getSessionUserId() {
   const value = Number(
     sessionStorage.getItem("assetManagementUserId") ??
@@ -73,6 +84,7 @@ export default function CheckinCheckout() {
   const [rows, setRows] = useState<Allocation[]>([]);
   const [assets, setAssets] = useState<AssetOption[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState("");
   const [form, setForm] = useState<FormState>(emptyForm);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
@@ -87,6 +99,7 @@ export default function CheckinCheckout() {
     canCheckOut = permission?.canAdd === true,
     canCheckIn = permission?.canEdit === true,
     canExport = permission?.canExport === true;
+
   const requestHeaders = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
     const storedUserId = sessionStorage.getItem("assetManagementUserId");
@@ -97,38 +110,57 @@ export default function CheckinCheckout() {
       ...(storedUserId ? { "X-User-Id": storedUserId } : {}),
     };
   }, []);
+
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
       if (!token) throw new Error("Your login session has expired. Sign in again.");
-      const jwtHeaders = { Accept: "application/json", Authorization: `Bearer ${token}` };
-      const userResponse = await fetch(`${API_URL}/users/me`, { headers: jwtHeaders, cache: "no-store" });
+      const jwtHeaders = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers: jwtHeaders,
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
       if (userResponse.status === 401) {
         sessionStorage.clear();
         window.location.href = "/asset-management-system/login";
         return;
       }
-      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (!userResponse.ok)
+        throw new Error(userBody?.message ?? "Unable to load current user.");
       const user = userBody as UserResponse;
-      if (user.status !== "Active") throw new Error("Your user account is inactive.");
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers: jwtHeaders, cache: "no-store" });
+      if (user.status !== "Active")
+        throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
+        headers: jwtHeaders,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok)
+        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
       const role = roleBody as RoleResponse;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
       setUserId(user.id);
-      
-      setPermission(role.permissions.find((item) => item.module === "Check-in / Check-out") ?? null);
+
+      setPermission(
+        role.permissions.find((item) => item.module === "Check-in / Check-out") ??
+          null,
+      );
     } catch (value) {
       setPermission(null);
-      setError(value instanceof Error ? value.message : "Unable to load permissions.");
+      setError(
+        value instanceof Error ? value.message : "Unable to load permissions.",
+      );
     } finally {
       setAccessLoading(false);
     }
   }, []);
+
   const loadData = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -139,7 +171,10 @@ export default function CheckinCheckout() {
     try {
       const [recordsResponse, assetsResponse, employeesResponse] =
         await Promise.all([
-          fetch(`${API_URL}/checkin-checkout`, { headers: requestHeaders(), cache: "no-store" }),
+          fetch(`${API_URL}/checkin-checkout`, {
+            headers: requestHeaders(),
+            cache: "no-store",
+          }),
           fetch(`${API_URL}/checkin-checkout/options/assets`, {
             headers: requestHeaders(),
             cache: "no-store",
@@ -192,6 +227,20 @@ export default function CheckinCheckout() {
     if (!accessLoading && canView) void loadData();
   }, [accessLoading, canView, loadData]);
 
+  const assetCategories = useMemo(() => {
+    const categories = new Set<string>();
+    assets.forEach((asset) => {
+      const trimmed = asset.category?.trim();
+      if (trimmed) categories.add(trimmed);
+    });
+    return Array.from(categories).sort((a, b) => a.localeCompare(b));
+  }, [assets]);
+
+  const filteredAssets = useMemo(() => {
+    if (!selectedCategory) return [];
+    return assets.filter((asset) => asset.category?.trim() === selectedCategory);
+  }, [assets, selectedCategory]);
+
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return rows.filter((row) => {
@@ -221,6 +270,11 @@ export default function CheckinCheckout() {
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = filteredRows.slice(pageStart, pageStart + PAGE_SIZE);
 
+  function handleCategoryChange(nextCategory: string) {
+    setSelectedCategory(nextCategory);
+    setForm((current) => ({ ...current, assetId: "" }));
+  }
+
   async function checkOut(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canCheckOut)
@@ -235,7 +289,9 @@ export default function CheckinCheckout() {
         method: "POST",
         headers: requestHeaders(true),
         body: JSON.stringify({
-            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
+          assignedUserId: form.assignedUserId
+            ? Number(form.assignedUserId)
+            : null,
           assetId: Number(form.assetId),
           employeeId: Number(form.employeeId),
           notes: form.notes.trim() || null,
@@ -249,6 +305,7 @@ export default function CheckinCheckout() {
             : (body?.message ?? "Unable to check out the asset."),
         );
       setForm(emptyForm());
+      setSelectedCategory("");
       setSuccess("Asset checked out successfully.");
       await loadData();
     } catch (value) {
@@ -403,7 +460,10 @@ export default function CheckinCheckout() {
           <section className="panel">
             <div className="panel-head">
               <h2>Check Out Hardware</h2>
-              <p>Only available assets and active employees are listed.</p>
+              <p>
+                Select a category first to view available assets in that
+                category.
+              </p>
             </div>
             <div className="panel-body">
               <form onSubmit={checkOut}>
@@ -416,6 +476,24 @@ export default function CheckinCheckout() {
                     disabled={saving}
                   />
                   <label>
+                    Category
+                    <select
+                      value={selectedCategory}
+                      onChange={(event) =>
+                        handleCategoryChange(event.target.value)
+                      }
+                      disabled={saving}
+                      required
+                    >
+                      <option value="">Select category</option>
+                      {assetCategories.map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
                     Asset
                     <select
                       value={form.assetId}
@@ -425,10 +503,19 @@ export default function CheckinCheckout() {
                           assetId: event.target.value,
                         }))
                       }
+                      disabled={
+                        saving || !selectedCategory || !filteredAssets.length
+                      }
                       required
                     >
-                      <option value="">Select asset</option>
-                      {assets.map((asset) => (
+                      <option value="">
+                        {!selectedCategory
+                          ? "Select category first"
+                          : filteredAssets.length
+                            ? "Select asset"
+                            : "No assets in this category"}
+                      </option>
+                      {filteredAssets.map((asset) => (
                         <option key={asset.id} value={asset.id}>
                           {asset.assetTag} ·{" "}
                           {[asset.brand, asset.model]
@@ -448,6 +535,7 @@ export default function CheckinCheckout() {
                           employeeId: event.target.value,
                         }))
                       }
+                      disabled={saving}
                       required
                     >
                       <option value="">Select employee</option>
@@ -463,6 +551,7 @@ export default function CheckinCheckout() {
                     <input
                       value={form.notes}
                       maxLength={500}
+                      disabled={saving}
                       onChange={(event) =>
                         setForm((current) => ({
                           ...current,
@@ -475,7 +564,12 @@ export default function CheckinCheckout() {
                 <div className="form-footer">
                   <button
                     className="btn primary"
-                    disabled={saving || !assets.length || !employees.length}
+                    disabled={
+                      saving ||
+                      !selectedCategory ||
+                      !filteredAssets.length ||
+                      !employees.length
+                    }
                   >
                     {saving ? "Checking out..." : "Check Out Asset"}
                   </button>

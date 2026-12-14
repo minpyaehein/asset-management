@@ -36,7 +36,7 @@ type Transfer = {
 type AssetOption = {
   id: number;
   assetTag: string;
-  category: string;
+  category: string | null;
   brand: string | null;
   model: string | null;
   status: string;
@@ -72,20 +72,14 @@ const empty = (): Form => ({
   status: "Pending",
 });
 
-const uid = () => {
-  const n = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      0,
-  );
-  return n > 0 ? n : null;
-};
+const normalizeCategory = (category?: string | null) => category?.trim() || "";
 
 export default function AssetTransfer() {
   const [userId, setUserId] = useState<number | null>(null),
     [permission, setPermission] = useState<Permission | null>(null),
     [rows, setRows] = useState<Transfer[]>([]),
     [assets, setAssets] = useState<AssetOption[]>([]),
+    [selectedCategory, setSelectedCategory] = useState(""),
     [form, setForm] = useState<Form>(empty),
     [edit, setEdit] = useState<number | null>(null),
     [view, setView] = useState<Transfer | null>(null),
@@ -120,33 +114,51 @@ export default function AssetTransfer() {
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
-      if (!token) throw new Error("Your login session has expired. Sign in again.");
-      const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
-      const userResponse = await fetch(`${API}/users/me`, { headers, cache: "no-store" });
+      if (!token)
+        throw new Error("Your login session has expired. Sign in again.");
+      const authHeaders = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const userResponse = await fetch(`${API}/users/me`, {
+        headers: authHeaders,
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
       if (userResponse.status === 401) {
         sessionStorage.clear();
         window.location.href = "/asset-management-system/login";
         return;
       }
-      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (!userResponse.ok)
+        throw new Error(userBody?.message ?? "Unable to load current user.");
       const user = userBody as User;
-      if (user.status !== "Active") throw new Error("Your user account is inactive.");
-      const roleResponse = await fetch(`${API}/roles/${user.roleId}`, { headers, cache: "no-store" });
+      if (user.status !== "Active")
+        throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API}/roles/${user.roleId}`, {
+        headers: authHeaders,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok)
+        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
       const role = roleBody as Role;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
       setUserId(user.id);
-      
-      setPermission(role.permissions.find((item) => item.module === "Asset Transfer") ?? null);
+      setPermission(
+        role.permissions.find((item) => item.module === "Asset Transfer") ??
+          null,
+      );
     } catch (value) {
       setPermission(null);
-      setError(value instanceof Error ? value.message : "Unable to load permissions.");
+      setError(
+        value instanceof Error ? value.message : "Unable to load permissions.",
+      );
     } finally {
       setAccessLoading(false);
     }
   }, []);
+
   const load = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -168,7 +180,13 @@ export default function AssetTransfer() {
       });
       const assetBody = await assetResponse.json().catch(() => null);
       if (!assetResponse.ok) throw new Error(assetBody?.message);
-      setAssets(Array.isArray(assetBody) ? assetBody.filter((asset: { status?: string }) => asset.status !== "Retired") : []);
+      setAssets(
+        Array.isArray(assetBody)
+          ? assetBody.filter(
+              (asset: { status?: string }) => asset.status !== "Retired",
+            )
+          : [],
+      );
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load transfers.");
@@ -187,8 +205,34 @@ export default function AssetTransfer() {
     if (!accessLoading && canView) void load();
   }, [accessLoading, canView, load]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setPage(1), [search, filter]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPage(1);
+  }, [search, filter]);
+
+  useEffect(() => {
+    if (!form.assetTag || selectedCategory) return;
+    const match = assets.find((a) => a.assetTag === form.assetTag);
+    const cat = normalizeCategory(match?.category);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (cat) setSelectedCategory(cat);
+  }, [assets, form.assetTag, selectedCategory]);
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    assets.forEach((asset) => {
+      const cat = normalizeCategory(asset.category);
+      if (cat) set.add(cat);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [assets]);
+
+  const filteredAssets = useMemo(() => {
+    if (!selectedCategory) return assets;
+    return assets.filter(
+      (asset) => normalizeCategory(asset.category) === selectedCategory,
+    );
+  }, [assets, selectedCategory]);
 
   const visible = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -211,8 +255,29 @@ export default function AssetTransfer() {
     start = (safe - 1) * SIZE,
     paged = visible.slice(start, start + SIZE);
 
+  const handleCategoryChange = (nextCategory: string) => {
+    setSelectedCategory(nextCategory);
+    setForm((c) => {
+      if (!c.assetTag || !nextCategory) return c;
+      const match = assets.find((a) => a.assetTag === c.assetTag);
+      if (!match || normalizeCategory(match.category) !== nextCategory) {
+        return { ...c, assetTag: "" };
+      }
+      return c;
+    });
+  };
+
+  const handleAssetTagChange = (nextAssetTag: string) => {
+    setForm((c) => ({ ...c, assetTag: nextAssetTag }));
+    if (!nextAssetTag) return;
+    const match = assets.find((a) => a.assetTag === nextAssetTag);
+    const cat = normalizeCategory(match?.category);
+    if (cat) setSelectedCategory(cat);
+  };
+
   const close = () => {
     setForm(empty());
+    setSelectedCategory("");
     setEdit(null);
     setOpen(false);
   };
@@ -220,14 +285,18 @@ export default function AssetTransfer() {
   const create = () => {
     if (!canAdd) return setError("Add permission is required.");
     setForm(empty());
+    setSelectedCategory("");
     setEdit(null);
     setOpen(true);
   };
 
   const editRow = (r: Transfer) => {
+    const nextAssetTag = r.assetTag ?? "";
+    const match = assets.find((a) => a.assetTag === nextAssetTag);
+    setSelectedCategory(normalizeCategory(match?.category));
     setForm({
       assignedUserId: r.assignedUserId ? String(r.assignedUserId) : "",
-      assetTag: r.assetTag ?? "",
+      assetTag: nextAssetTag,
       fromLocation: r.fromLocation ?? "",
       toLocation: r.toLocation ?? "",
       requestedBy: r.requestedBy ?? "",
@@ -251,7 +320,9 @@ export default function AssetTransfer() {
             method: isNew ? "POST" : "PATCH",
             headers: headers(true),
             body: JSON.stringify({
-            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
+              assignedUserId: form.assignedUserId
+                ? Number(form.assignedUserId)
+                : null,
               assetTag: form.assetTag.trim(),
               fromLocation: form.fromLocation.trim() || null,
               toLocation: form.toLocation.trim() || null,
@@ -483,26 +554,50 @@ export default function AssetTransfer() {
                     }
                     disabled={saving}
                   />
-                  <label>
-                    Asset Tag
-                    <select
-                      value={form.assetTag}
-                      onChange={(e) =>
-                        setForm((c) => ({ ...c, assetTag: e.target.value }))
-                      }
-                      required
-                    >
-                      <option value="">Select an asset</option>
-                      {assets.map((asset) => (
-                        <option key={asset.id} value={asset.assetTag}>
-                          {asset.assetTag} | {asset.category}
-                          {asset.brand ? ` | ${asset.brand}` : ""}
-                          {asset.model ? ` ${asset.model}` : ""} |{" "}
-                          {asset.status}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "1rem",
+                      gridColumn: "1 / -1",
+                    }}
+                  >
+                    <label>
+                      Asset Category
+                      <select
+                        value={selectedCategory}
+                        onChange={(e) => handleCategoryChange(e.target.value)}
+                      >
+                        <option value="">All categories</option>
+                        {categories.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Asset Tag
+                      <select
+                        value={form.assetTag}
+                        onChange={(e) => handleAssetTagChange(e.target.value)}
+                        required
+                      >
+                        <option value="">Select an asset</option>
+                        {filteredAssets.map((asset) => (
+                          <option key={asset.id} value={asset.assetTag}>
+                            {asset.assetTag} | {asset.category || "Uncategorized"}
+                            {asset.brand ? ` | ${asset.brand}` : ""}
+                            {asset.model ? ` ${asset.model}` : ""} |{" "}
+                            {asset.status}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
                   {(
                     [
                       ["fromLocation", "From Location"],

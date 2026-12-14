@@ -27,7 +27,12 @@ type Role = {
   permissions: Permission[];
 };
 type User = { id: number; roleId: number; status: "Active" | "Inactive" };
-type Asset = { id: number; assetTag: string; status: string };
+type Asset = {
+  id: number;
+  assetTag: string;
+  category?: string | null;
+  status: string;
+};
 type Row = {
   assignedUserId: number | null;
   id: number;
@@ -71,12 +76,17 @@ const makeForm = (): FormState => ({
   detail: "",
 });
 
+function normalizeCategory(category?: string | null) {
+  return category?.trim() || "";
+}
+
 export default function MaintenanceCenter() {
   const [userId, setUserId] = useState<number | null>(null);
   const [permission, setPermission] = useState<Permission | null>(null);
   const [view, setView] = useState<ViewMode>("maintenance");
   const [rows, setRows] = useState<Row[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState("");
   const [form, setForm] = useState<FormState>(() => makeForm());
   const [editingId, setEditingId] = useState<number | null>(null);
   const [viewing, setViewing] = useState<Row | null>(null);
@@ -110,28 +120,46 @@ export default function MaintenanceCenter() {
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
-      if (!token) throw new Error("Your login session has expired. Sign in again.");
-      const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
-      const userResponse = await fetch(`${API_URL}/users/me`, { headers, cache: "no-store" });
+      if (!token)
+        throw new Error("Your login session has expired. Sign in again.");
+      const headers = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers,
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
       if (userResponse.status === 401) {
         sessionStorage.clear();
         window.location.href = "/asset-management-system/login";
         return;
       }
-      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (!userResponse.ok)
+        throw new Error(userBody?.message ?? "Unable to load current user.");
       const user = userBody as User;
-      if (user.status !== "Active") throw new Error("Your user account is inactive.");
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers, cache: "no-store" });
+      if (user.status !== "Active")
+        throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
+        headers,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok)
+        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
       const role = roleBody as Role;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
       setUserId(user.id);
-      setPermission(role.permissions.find((item) => item.module === "Maintenance Center") ?? null);
+      setPermission(
+        role.permissions.find((item) => item.module === "Maintenance Center") ??
+          null,
+      );
     } catch (value) {
       setPermission(null);
-      setError(value instanceof Error ? value.message : "Unable to load permissions.");
+      setError(
+        value instanceof Error ? value.message : "Unable to load permissions.",
+      );
     } finally {
       setAccessLoading(false);
     }
@@ -168,7 +196,8 @@ export default function MaintenanceCenter() {
       setAssets(
         Array.isArray(assetBody)
           ? (assetBody as Asset[]).filter(
-              (asset) => asset.status !== "Inactive" && asset.status !== "Retired",
+              (asset) =>
+                asset.status !== "Inactive" && asset.status !== "Retired",
             )
           : [],
       );
@@ -192,6 +221,30 @@ export default function MaintenanceCenter() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void loadData();
   }, [accessLoading, canView, loadData]);
+
+  useEffect(() => {
+    if (!form.assetTag || selectedCategory) return;
+    const match = assets.find((a) => a.assetTag === form.assetTag);
+    const cat = normalizeCategory(match?.category);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (cat) setSelectedCategory(cat);
+  }, [assets, form.assetTag, selectedCategory]);
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    assets.forEach((asset) => {
+      const cat = normalizeCategory(asset.category);
+      if (cat) set.add(cat);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [assets]);
+
+  const filteredAssets = useMemo(() => {
+    if (!selectedCategory) return assets;
+    return assets.filter(
+      (asset) => normalizeCategory(asset.category) === selectedCategory,
+    );
+  }, [assets, selectedCategory]);
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -230,16 +283,39 @@ export default function MaintenanceCenter() {
     ),
   ];
 
+  function handleCategoryChange(nextCategory: string) {
+    setSelectedCategory(nextCategory);
+    setForm((current) => {
+      if (!current.assetTag || !nextCategory) return current;
+      const match = assets.find((a) => a.assetTag === current.assetTag);
+      if (!match || normalizeCategory(match.category) !== nextCategory) {
+        return { ...current, assetTag: "" };
+      }
+      return current;
+    });
+  }
+
+  function handleAssetTagChange(nextAssetTag: string) {
+    setForm((current) => ({ ...current, assetTag: nextAssetTag }));
+    if (!nextAssetTag) return;
+    const match = assets.find((a) => a.assetTag === nextAssetTag);
+    const cat = normalizeCategory(match?.category);
+    if (cat) setSelectedCategory(cat);
+  }
+
   function openCreate() {
     if (!canAdd) return setError("Add permission is required.");
     setError("");
     setForm(makeForm());
+    setSelectedCategory("");
     setEditingId(null);
     setView("create");
   }
 
   function openEdit(row: Row) {
     if (!canEdit || !row.isActive) return;
+    const match = assets.find((a) => a.assetTag === row.assetTag);
+    setSelectedCategory(normalizeCategory(match?.category));
     setForm({
       assignedUserId: row.assignedUserId ? String(row.assignedUserId) : "",
       recordCode: row.recordCode,
@@ -259,6 +335,7 @@ export default function MaintenanceCenter() {
 
   function closeForm() {
     setForm(makeForm());
+    setSelectedCategory("");
     setEditingId(null);
     setView("maintenance");
   }
@@ -285,7 +362,9 @@ export default function MaintenanceCenter() {
           method: creating ? "POST" : "PATCH",
           headers: authHeaders(true),
           body: JSON.stringify({
-            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
+            assignedUserId: form.assignedUserId
+              ? Number(form.assignedUserId)
+              : null,
             assetTag: form.assetTag,
             type: form.type,
             date: form.date,
@@ -469,7 +548,11 @@ export default function MaintenanceCenter() {
                   <h2>{viewing.recordCode}</h2>
                   <p>{viewing.assetTag}</p>
                 </div>
-                <button type="button" onClick={() => setViewing(null)} aria-label="Close">
+                <button
+                  type="button"
+                  onClick={() => setViewing(null)}
+                  aria-label="Close"
+                >
                   x
                 </button>
               </header>
@@ -498,7 +581,11 @@ export default function MaintenanceCenter() {
                 </div>
               </div>
               <footer>
-                <button className="btn" type="button" onClick={() => setViewing(null)}>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setViewing(null)}
+                >
                   Close
                 </button>
                 {canEdit && (
@@ -544,26 +631,52 @@ export default function MaintenanceCenter() {
                     }
                     disabled={saving}
                   />
-                  <label>
-                    Asset Tag
-                    <select
-                      value={form.assetTag}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          assetTag: event.target.value,
-                        }))
-                      }
-                      required
-                    >
-                      <option value="">Select asset</option>
-                      {assets.map((asset) => (
-                        <option key={asset.id} value={asset.assetTag}>
-                          {asset.assetTag}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "1rem",
+                      gridColumn: "1 / -1",
+                    }}
+                  >
+                    <label>
+                      Asset Category
+                      <select
+                        value={selectedCategory}
+                        onChange={(event) =>
+                          handleCategoryChange(event.target.value)
+                        }
+                      >
+                        <option value="">All categories</option>
+                        {categories.map((category) => (
+                          <option key={category} value={category}>
+                            {category}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Asset Tag
+                      <select
+                        value={form.assetTag}
+                        onChange={(event) =>
+                          handleAssetTagChange(event.target.value)
+                        }
+                        required
+                      >
+                        <option value="">Select asset</option>
+                        {filteredAssets.map((asset) => (
+                          <option key={asset.id} value={asset.assetTag}>
+                            {asset.assetTag}
+                            {asset.category ? ` | ${asset.category}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
                   <label>
                     Maintenance Type
                     <select

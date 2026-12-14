@@ -1045,10 +1045,6 @@ h2 {
   font-size: 12px;
 }
 
-.table-wrap {
-  overflow-x: auto;
-}
-
 table {
   width: 100%;
   border-collapse: collapse;
@@ -1363,20 +1359,38 @@ td {
   opacity: 0.75;
 }
 
-/* Bound table cell text while keeping action buttons visible. */
-.table-wrap table {
-  table-layout: fixed;
-  min-width: 760px;
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
 }
 
-.table-wrap td,
-.table-wrap th {
+.table-wrap table {
+  width: 100%;
+  min-width: 960px;
+  border-collapse: collapse;
+}
+
+.table-wrap th,
+.table-wrap td {
+  width: auto;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.table-wrap th:last-child,
 .table-wrap td:last-child {
+  width: 1%;
+  max-width: none;
   overflow: visible;
-  white-space: normal;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }

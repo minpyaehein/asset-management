@@ -23,13 +23,19 @@ export class SoftwareManagementService {
     @InjectRepository(SoftwareManagementRecord)
     private readonly repository: Repository<SoftwareManagementRecord>,
     private readonly scope: AccessScopeService,
-      private readonly auditLogs: AuditLogsService,
+    private readonly auditLogs: AuditLogsService,
   ) {}
 
-  async findAll(type: SoftwareRecordType, actorId: number): Promise<SoftwareManagementRecord[]> {
+  async findAll(
+    type: SoftwareRecordType,
+    actorId: number,
+  ): Promise<SoftwareManagementRecord[]> {
     const permission = await this.requirePermission(actorId, "canView");
     return this.repository.find({
-      where: { recordType: type, ...this.scope.where(permission.access, actorId) },
+      where: {
+        recordType: type,
+        ...this.scope.where(permission.access, actorId),
+      },
       order: { createdAt: "DESC", id: "DESC" },
     });
   }
@@ -42,7 +48,9 @@ export class SoftwareManagementService {
   ): Promise<SoftwareManagementRecord> {
     await this.requirePermission(actorId, "canAdd");
     this.validate(type, dto);
-      const assignedUserId=await this.scope.activeAssignee(dto.assignedUserId??actorId);
+    const assignedUserId = await this.scope.activeAssignee(
+      dto.assignedUserId ?? actorId,
+    );
     if (type === SoftwareRecordType.INSTALLATION) {
       await this.validateInstallationAsset(dto.assetTag);
       await this.validateDuplicateInstallation(dto.assetTag, dto.license);
@@ -68,7 +76,8 @@ export class SoftwareManagementService {
           status: this.text(dto.status),
           notes: this.text(dto.notes),
           isActive: true,
-            createdByUserId: actorId, assignedUserId,
+          createdByUserId: actorId,
+          assignedUserId,
         }),
       );
 
@@ -130,14 +139,21 @@ export class SoftwareManagementService {
       if (dto.assetTag !== undefined && dto.assetTag !== existing.assetTag) {
         await this.validateInstallationAsset(merged.assetTag);
       }
-      await this.validateDuplicateInstallation(merged.assetTag, merged.license, id);
+      await this.validateDuplicateInstallation(
+        merged.assetTag,
+        merged.license,
+        id,
+      );
       await this.validateInstallationLicense(merged, id);
     }
 
     try {
-      const assigned=dto.assignedUserId===undefined?undefined:await this.scope.activeAssignee(dto.assignedUserId);
-        await this.repository.update(id, {
-          ...(assigned!==undefined?{assignedUserId:assigned}:{}),
+      const assigned =
+        dto.assignedUserId === undefined
+          ? undefined
+          : await this.scope.activeAssignee(dto.assignedUserId);
+      await this.repository.update(id, {
+        ...(assigned !== undefined ? { assignedUserId: assigned } : {}),
         ...(dto.product !== undefined
           ? { product: this.text(dto.product) }
           : {}),
@@ -225,13 +241,25 @@ export class SoftwareManagementService {
     }
   }
 
-  private async findOne(type: SoftwareRecordType, id: number, userId: number) {
+  private async findOne(
+    type: SoftwareRecordType,
+    id: number,
+    userId: number,
+  ) {
     const record = await this.repository.findOne({
       where: { id, recordType: type },
     });
     if (!record) throw new NotFoundException("Software record not found.");
-    const permission = await this.scope.permission(userId, "Software & Warranty");
-    this.scope.assertRecord(permission.access, userId, record, "software record");
+    const permission = await this.scope.permission(
+      userId,
+      "Software & Warranty",
+    );
+    this.scope.assertRecord(
+      permission.access,
+      userId,
+      record,
+      "software record",
+    );
     return record;
   }
 
@@ -239,14 +267,21 @@ export class SoftwareManagementService {
     actorId: number,
     action: "canView" | "canAdd" | "canEdit" | "canDeactivate",
   ) {
-    const permission = await this.scope.permission(actorId, "Software & Warranty");
+    const permission = await this.scope.permission(
+      actorId,
+      "Software & Warranty",
+    );
     if (!permission[action]) {
-      throw new ForbiddenException(`Software & Warranty ${action} permission is required.`);
+      throw new ForbiddenException(
+        `Software & Warranty ${action} permission is required.`,
+      );
     }
     return permission;
   }
 
-  private async validateInstallationAsset(assetTag: string | null | undefined): Promise<void> {
+  private async validateInstallationAsset(
+    assetTag: string | null | undefined,
+  ): Promise<void> {
     const tag = this.text(assetTag);
     if (!tag) return; // Required-field validation handles missing asset tags.
 
@@ -256,7 +291,10 @@ export class SoftwareManagementService {
     if (!asset) {
       throw new BadRequestException("The selected asset tag does not exist.");
     }
-    if (asset.status === AssetStatus.INACTIVE || asset.status === AssetStatus.RETIRED) {
+    if (
+      asset.status === AssetStatus.INACTIVE ||
+      asset.status === AssetStatus.RETIRED
+    ) {
       throw new BadRequestException(
         "Inactive or retired assets cannot be selected for software installations.",
       );
@@ -318,16 +356,6 @@ export class SoftwareManagementService {
       );
     }
 
-    if (
-      dto.installedDate &&
-      license.expiry &&
-      dto.installedDate > license.expiry
-    ) {
-      throw new BadRequestException(
-        `Installed date must be on or before ${license.expiry}.`,
-      );
-    }
-
     // NULL purchased seats means unlimited installations.
     if (license.seats === null || license.seats === undefined) return;
 
@@ -377,7 +405,12 @@ export class SoftwareManagementService {
     }
 
     if (type === SoftwareRecordType.INSTALLATION) {
-      if (!this.text(dto.assetTag) || !this.text(dto.license) || !dto.installedDate || !this.text(dto.installedBy)) {
+      if (
+        !this.text(dto.assetTag) ||
+        !this.text(dto.license) ||
+        !dto.installedDate ||
+        !this.text(dto.installedBy)
+      ) {
         throw new BadRequestException(
           "Asset tag, license, installed date, and installed by are required.",
         );
@@ -407,10 +440,7 @@ export class SoftwareManagementService {
 
   private label(record: SoftwareManagementRecord): string {
     return (
-      record.product ||
-      record.license ||
-      record.assetTag ||
-      `#${record.id}`
+      record.product || record.license || record.assetTag || `#${record.id}`
     );
   }
 

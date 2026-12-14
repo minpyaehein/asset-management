@@ -25,19 +25,43 @@
   align-items: flex-start;
 }
 
-.notice-error {
+.notice-error,
+.notice-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 12px 14px;
   margin-bottom: 14px;
-  border: 1px solid #fecaca;
   border-radius: 10px;
+  font-size: 13px;
+}
+
+.notice-error {
+  border: 1px solid #fecaca;
   background: #fef2f2;
   color: #991b1b;
+}
+
+.notice-feedback {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.notice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .notice-tabs {
   display: flex;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 0;
 }
 
 .notice-tabs button {
@@ -49,6 +73,7 @@
   border-radius: 10px;
   background: #fff;
   font-weight: 700;
+  cursor: pointer;
 }
 
 .notice-tabs button.active {
@@ -64,6 +89,22 @@
   font-size: 11px;
 }
 
+.notice-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notice-search input {
+  min-width: 230px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--b);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+}
+
 .notice-list {
   overflow: hidden;
   border: 1px solid var(--b);
@@ -74,6 +115,7 @@
 .notice {
   display: grid;
   grid-template-columns: auto 1fr auto;
+  align-items: center;
   gap: 14px;
   padding: 17px;
   border-bottom: 1px solid #eef2f7;
@@ -107,6 +149,7 @@
 
 .notice-title h3 {
   margin: 0;
+  font-size: 15px;
 }
 
 .notice-title span {
@@ -119,19 +162,26 @@
 .notice p {
   margin: 7px 0;
   color: #475569;
+  font-size: 13px;
 }
 
 .notice small {
   color: #94a3b8;
 }
 
-.notice button {
+.notice-action-cell button {
   padding: 8px 10px;
   border: 1px solid #bfdbfe;
   border-radius: 8px;
   background: #eff6ff;
   color: #1d4ed8;
   font-weight: 700;
+  cursor: pointer;
+}
+
+.notice-action-cell button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .read-label {
@@ -140,12 +190,15 @@
   background: #f1f5f9;
   color: #64748b;
   font-size: 11px;
+  font-weight: 700;
 }
 
 .notice-empty {
   min-height: 260px;
   display: grid;
   place-content: center;
+  gap: 6px;
+  padding: 24px;
   text-align: center;
   color: #64748b;
 }
@@ -157,6 +210,13 @@
 @media (max-width: 700px) {
   .notice-head {
     flex-direction: column;
+  }
+
+  .notice-controls,
+  .notice-search,
+  .notice-search input {
+    width: 100%;
+    min-width: 0;
   }
 
   .notice {

@@ -70,6 +70,7 @@ export class CheckinCheckoutService {
       select: {
         id: true,
         assetTag: true,
+        category: true,
         brand: true,
         model: true,
         status: true,
@@ -154,7 +155,7 @@ export class CheckinCheckoutService {
           checkoutNotes: dto.notes?.trim() || null,
           returnNotes: null,
           createdByUserId: userId,
-            assignedUserId: await this.accessScope.activeAssignee(dto.assignedUserId ?? userId),
+          assignedUserId: await this.accessScope.activeAssignee(dto.assignedUserId ?? userId),
           checkedInByUserId: null,
         }),
       );
