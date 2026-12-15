@@ -237,8 +237,8 @@ export default function CheckinCheckout() {
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
-    if (!selectedCategory) return [];
-    return assets.filter((asset) => asset.category?.trim() === selectedCategory);
+    if (!selectedCategory || selectedCategory.trim().toLowerCase() === "all") return assets;
+    return assets.filter((asset) => asset.category?.trim().toLowerCase() === selectedCategory.trim().toLowerCase());
   }, [assets, selectedCategory]);
 
   const filteredRows = useMemo(() => {
@@ -421,6 +421,29 @@ export default function CheckinCheckout() {
   return (
     <Master>
       <section className="content allocation-page">
+          <style jsx global>{`
+.allocation-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.allocation-page .allocation-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.allocation-page .allocation-hero p { font-size:14px; line-height:1.6; color:#64748b; }
+.allocation-page .allocation-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
+.allocation-page .allocation-stats span { font-size:12px; color:#64748b; }
+.allocation-page .allocation-stats strong { font-size:24px; font-weight:750; color:#111827; }
+.allocation-page .panel { background:#fff; border:1px solid var(--ui-border); border-radius:14px; overflow:hidden; }
+.allocation-page .panel-head h2, .allocation-page .allocation-toolbar h2 { font-size:19px; font-weight:750; color:#111827; }
+.allocation-page .panel-head p, .allocation-page .allocation-toolbar p { font-size:13px; color:#64748b; }
+.allocation-page .allocation-form-grid label { font-size:14px; font-weight:600; color:#111827; }
+.allocation-page .allocation-form-grid input, .allocation-page .allocation-form-grid select, .allocation-page .allocation-toolbar input, .allocation-page .allocation-toolbar select { min-height:44px; border:1px solid #d1d5db; border-radius:8px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
+.allocation-page .btn { min-height:40px; border-radius:9px; font-weight:650; }
+.allocation-page .btn.primary, .allocation-page .page-number.active { background:var(--ui-navy); color:#fff; }
+.allocation-page .table-wrap { width:100%; overflow-x:auto; }
+.allocation-page .table-wrap table { width:100%; min-width:950px; table-layout:fixed; }
+.allocation-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
+.allocation-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
+.allocation-page .table-wrap td:last-child { overflow:visible; white-space:normal; width:130px; }
+.allocation-page .allocation-status { font-size:11px; font-weight:750; white-space:nowrap; }
+.allocation-page button:focus-visible, .allocation-page input:focus-visible, .allocation-page select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:650px){ .allocation-page .allocation-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .allocation-page .allocation-toolbar { flex-direction:column; align-items:stretch; } }
+`}</style>
         <header className="allocation-hero">
           <div>
             <div className="eyebrow">Asset allocation</div>
@@ -461,8 +484,7 @@ export default function CheckinCheckout() {
             <div className="panel-head">
               <h2>Check Out Hardware</h2>
               <p>
-                Select a category first to view available assets in that
-                category.
+                Select All categories to view every eligible asset, or choose a category to filter the list.
               </p>
             </div>
             <div className="panel-body">
@@ -483,9 +505,8 @@ export default function CheckinCheckout() {
                         handleCategoryChange(event.target.value)
                       }
                       disabled={saving}
-                      required
                     >
-                      <option value="">Select category</option>
+                      <option value="">All categories</option>
                       {assetCategories.map((category) => (
                         <option key={category} value={category}>
                           {category}
@@ -503,17 +524,15 @@ export default function CheckinCheckout() {
                           assetId: event.target.value,
                         }))
                       }
-                      disabled={
-                        saving || !selectedCategory || !filteredAssets.length
-                      }
+                      disabled={saving || !filteredAssets.length}
                       required
                     >
                       <option value="">
-                        {!selectedCategory
-                          ? "Select category first"
-                          : filteredAssets.length
-                            ? "Select asset"
-                            : "No assets in this category"}
+                        {filteredAssets.length
+                          ? "Select asset"
+                          : selectedCategory
+                            ? "No assets in this category"
+                            : "No eligible assets available"}
                       </option>
                       {filteredAssets.map((asset) => (
                         <option key={asset.id} value={asset.id}>
@@ -566,7 +585,6 @@ export default function CheckinCheckout() {
                     className="btn primary"
                     disabled={
                       saving ||
-                      !selectedCategory ||
                       !filteredAssets.length ||
                       !employees.length
                     }

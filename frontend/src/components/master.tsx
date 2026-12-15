@@ -507,6 +507,21 @@ export default function Master({ children }: MasterProps) {
 
   return (
     <div className="layout">
+      <style jsx global>{`
+.layout { --ui-navy:#112e6a; font-size:14px; }
+.layout .sidebar { background:var(--ui-navy); }
+.layout .sidebar .brand { font-weight:750; letter-spacing:.015em; }
+.layout .sidebar .brand small { font-size:11px; font-weight:600; letter-spacing:.07em; }
+.layout .nav-caption { font-size:11px; font-weight:750; letter-spacing:.08em; }
+.layout .nav-link { font-size:14px; font-weight:500; line-height:1.4; border-radius:9px; }
+.layout .nav-link.active { font-weight:700; }
+.layout .nav-icon { font-size:16px; font-weight:600; }
+.layout .sidebar-profile-copy strong { font-size:13px; font-weight:700; }
+.layout .sidebar-profile-copy small { font-size:11px; font-weight:400; line-height:1.5; }
+.layout .sidebar-logout-button { font-size:13px; font-weight:600; border-radius:9px; }
+.layout .mobile-menu-button { font-weight:700; }
+.layout .sidebar a:focus-visible,.layout .sidebar button:focus-visible,.layout .mobile-menu-button:focus-visible { outline:2px solid #e2e8f0; outline-offset:2px; }
+`}</style>
       <button
         className="sidebar-backdrop"
         aria-label="Close navigation"

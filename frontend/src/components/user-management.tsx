@@ -448,6 +448,43 @@ export default function UserManagement() {
   return (
     <Master>
       <section className="content user-page-wrap">
+        <style jsx global>{`
+.user-page-wrap { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.user-page-wrap .user-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.user-page-wrap .user-hero p { font-size:14px; font-weight:400; line-height:1.6; color:#64748b; }
+.user-page-wrap .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
+.user-page-wrap .user-card { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
+.user-page-wrap .user-editor > header h2,.user-page-wrap .user-toolbar h2 { font-size:19px; font-weight:700; color:#111827; }
+.user-page-wrap .user-editor > header p,.user-page-wrap .user-toolbar p { font-size:13px; font-weight:400; color:#64748b; }
+.user-page-wrap .user-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
+.user-page-wrap .user-form-grid label { min-width:0; display:flex; flex-direction:column; gap:8px; font-size:14px; font-weight:600; color:#111827; }
+.user-page-wrap .user-form-grid input,.user-page-wrap .user-form-grid select,.user-page-wrap .user-search input { width:100%; box-sizing:border-box; min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
+.user-page-wrap .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
+.user-page-wrap .btn.primary { background:var(--ui-navy); color:#fff; }
+.user-page-wrap .user-editor footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }
+.user-page-wrap .user-editor footer > div { display:flex; flex-wrap:wrap; gap:8px; }
+.user-page-wrap .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
+.user-page-wrap .table-wrap table { min-width:1000px; width:100%; table-layout:fixed; }
+.user-page-wrap .table-wrap th { padding:13px 14px; font-size:12px; font-weight:700; color:#475569; white-space:normal !important; overflow:visible !important; text-overflow:clip !important; }
+.user-page-wrap .table-wrap td { padding:13px 14px; font-size:13px; font-weight:400; max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.user-page-wrap .table-wrap th:last-child,.user-page-wrap .table-wrap td:last-child { width:290px; min-width:290px; }
+.user-page-wrap .table-wrap td:last-child { overflow:visible; }
+.user-page-wrap .user-actions { display:flex; align-items:center; flex-wrap:nowrap; gap:7px; width:max-content; }
+.user-page-wrap .user-actions button { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-height:34px; padding:7px 10px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; }
+.user-page-wrap .user-identity { display:flex; align-items:center; min-width:0; gap:10px; }
+.user-page-wrap .user-identity > div { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.user-page-wrap .user-identity strong { font-size:13px; font-weight:600; }
+.user-page-wrap .user-identity small { font-size:12px; font-weight:400; color:#64748b; }
+.user-page-wrap .role-chip,.user-page-wrap .status-chip,.user-page-wrap .current-user-badge { font-size:11px; font-weight:700; }
+.user-page-wrap .user-modal { max-width:min(850px,96vw); border-radius:17px; }
+.user-page-wrap .user-modal h2 { font-size:22px; font-weight:700; }
+.user-page-wrap .user-detail-grid span { font-size:12px; font-weight:600; }
+.user-page-wrap .user-detail-grid strong { font-size:14px; font-weight:500; overflow-wrap:anywhere; }
+.user-page-wrap .user-pagination button { min-height:34px; border-radius:8px; font-size:12px; font-weight:600; }
+.user-page-wrap .user-pagination button.active { background:var(--ui-navy); color:#fff; }
+.user-page-wrap button:focus-visible,.user-page-wrap input:focus-visible,.user-page-wrap select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:700px){ .user-page-wrap .user-form-grid { grid-template-columns:minmax(0,1fr); } .user-page-wrap .user-editor footer { align-items:stretch; } .user-page-wrap .user-hero { flex-wrap:wrap; } }
+`}</style>
         <header className="user-hero">
           <div>
             <div className="eyebrow">Administration</div>

@@ -530,6 +530,32 @@ export default function Employees() {
   return (
     <Master>
       <section className="content employees-page">
+          <style jsx global>{`
+.employees-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.employees-page .employee-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.employees-page .employee-hero p { font-size:14px; line-height:1.6; color:#64748b; }
+.employees-page .employee-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
+.employees-page .employee-stats span { font-size:12px; font-weight:600; color:#64748b; }
+.employees-page .employee-stats strong { font-size:24px; font-weight:750; color:#111827; }
+.employees-page .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
+.employees-page .panel-head h2, .employees-page .employee-toolbar h2 { font-size:19px; font-weight:750; color:#111827; }
+.employees-page .panel-head p, .employees-page .employee-toolbar p { font-size:13px; color:#64748b; }
+.employees-page .employee-form-grid label, .employees-page .employee-field label { font-size:14px; font-weight:650; color:#111827; }
+.employees-page .employee-form-grid input, .employees-page .employee-form-grid select, .employees-page .employee-filter-tools input, .employees-page .employee-filter-tools select { min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; padding:0 12px; }
+.employees-page .table-wrap { width:100%; overflow-x:auto; }
+.employees-page .table-wrap table { min-width:930px; width:100%; table-layout:fixed; }
+.employees-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
+.employees-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
+.employees-page .table-wrap td:last-child { overflow:visible; width:210px; }
+.employees-page .employee-identity { min-width:0; }
+.employees-page .employee-identity div { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.employees-page .employee-detail-dialog { max-width:min(850px,95vw); border-radius:17px; }
+.employees-page .employee-detail-grid strong { overflow-wrap:anywhere; }
+.employees-page .btn { min-height:40px; border-radius:9px; font-weight:650; }
+.employees-page .btn.primary, .employees-page .employee-page.active { background:var(--ui-navy); color:#fff; }
+.employees-page button:focus-visible, .employees-page input:focus-visible, .employees-page select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:650px){ .employees-page .employee-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .employees-page .employee-filter-tools { flex-wrap:wrap; } }
+`}</style>
         <header className="employee-hero">
           <div>
             <div className="eyebrow">Inventory</div>

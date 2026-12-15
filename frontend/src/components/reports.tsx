@@ -218,6 +218,39 @@ export default function Reports() {
   return (
     <Master>
       <section className="content reports-content">
+        <style jsx global>{`
+.reports-content { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.reports-content .reports-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.reports-content .reports-hero p { font-size:14px; font-weight:400; line-height:1.6; color:#64748b; }
+.reports-content .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
+.reports-content .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
+.reports-content .btn.primary { background:var(--ui-navy); color:#fff; }
+.reports-content .reports-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:16px 18px; border:1px solid var(--ui-border); border-radius:12px; background:#fff; }
+.reports-content .reports-toolbar small { font-size:12px; font-weight:400; color:#64748b; }
+.reports-content .reports-toolbar label { font-size:13px; font-weight:600; color:#111827; }
+.reports-content .reports-toolbar select { min-height:44px; border:1px solid #d1d5db; border-radius:9px; padding:0 12px; font-size:14px; font-weight:500; color:#111827; background:#fff; }
+.reports-content .reports-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.reports-content .reports-stats article { min-width:0; padding:18px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
+.reports-content .reports-stats article span { display:block; font-size:12px; font-weight:600; color:#64748b; }
+.reports-content .reports-stats article strong { display:block; margin-top:8px; font-size:clamp(20px,2vw,26px); line-height:1.25; font-weight:750; color:#111827; overflow-wrap:anywhere; }
+.reports-content .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
+.reports-content .panel-head h2 { font-size:19px; font-weight:700; color:#111827; }
+.reports-content .panel-head p { font-size:13px; font-weight:400; color:#64748b; }
+.reports-content .report-label span { font-size:13px; font-weight:500; color:#334155; }
+.reports-content .report-label strong { font-size:13px; font-weight:700; color:#111827; }
+.reports-content .report-fill { background:var(--ui-navy); }
+.reports-content .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
+.reports-content .table-wrap table { min-width:760px; width:100%; table-layout:fixed; }
+.reports-content .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
+.reports-content .table-wrap td { padding:13px 14px; font-size:13px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.reports-content .table-wrap td strong { font-weight:600; }
+.reports-content .maintenance-report-grid > div { min-width:0; border:1px solid var(--ui-border); border-radius:12px; padding:16px; background:#fff; }
+.reports-content .maintenance-report-grid span { display:block; font-size:12px; font-weight:600; color:#64748b; }
+.reports-content .maintenance-report-grid strong { display:block; margin-top:8px; font-size:22px; font-weight:750; color:#111827; overflow-wrap:anywhere; }
+.reports-content button:focus-visible,.reports-content a:focus-visible,.reports-content select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:900px){ .reports-content .reports-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px){ .reports-content .reports-stats { grid-template-columns:minmax(0,1fr); } .reports-content .reports-toolbar { align-items:stretch; flex-direction:column; } .reports-content .reports-toolbar label { width:100%; } .reports-content .reports-toolbar select { width:100%; } }
+`}</style>
         <header className="reports-hero">
           <div>
             <div className="eyebrow">Insights</div>

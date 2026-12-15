@@ -80,6 +80,32 @@ type AssignedRole = {
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 
+const FIELD_LABEL_STYLE = {
+  display: "block",
+  fontSize: "14px",
+  fontWeight: 600,
+  color: "#111827",
+};
+
+const FIELD_CONTROL_STYLE = {
+  display: "block",
+  width: "100%",
+  padding: "10px 12px",
+  fontSize: "14px",
+  fontWeight: 500,
+  border: "1px solid #d1d5db",
+  borderRadius: "8px",
+  backgroundColor: "#ffffff",
+  color: "#111827",
+  boxSizing: "border-box" as const,
+};
+
+const FIELD_SELECT_STYLE = {
+  ...FIELD_CONTROL_STYLE,
+  height: "44px",
+  padding: "0 12px",
+};
+
 const categories = [
   "Laptop",
   "Desktop",
@@ -115,16 +141,6 @@ function emptyForm(): AssetForm {
     location: "",
     notes: "",
   };
-}
-
-function getSessionUserId() {
-  const value = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      "0",
-  );
-
-  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function dateInputValue(value: string | null) {
@@ -196,33 +212,52 @@ export default function Assets() {
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
-      if (!token) throw new Error("Your login session has expired. Sign in again.");
-      const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
-      const userResponse = await fetch(`${API_URL}/users/me`, { headers, cache: "no-store" });
+      if (!token)
+        throw new Error("Your login session has expired. Sign in again.");
+      const headers = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers,
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
       if (userResponse.status === 401) {
         sessionStorage.clear();
         window.location.href = "/asset-management-system/login";
         return;
       }
-      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (!userResponse.ok)
+        throw new Error(userBody?.message ?? "Unable to load current user.");
       const user = userBody as CurrentUser;
-      if (user.status !== "Active") throw new Error("Your user account is inactive.");
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers, cache: "no-store" });
+      if (user.status !== "Active")
+        throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
+        headers,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok)
+        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
       const role = roleBody as AssignedRole;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
       setUserId(user.id);
-      
-      setPermission(role.permissions.find((item) => item.module === "Assets & Hardware") ?? null);
+
+      setPermission(
+        role.permissions.find((item) => item.module === "Assets & Hardware") ??
+          null,
+      );
     } catch (value) {
       setPermission(null);
-      setError(value instanceof Error ? value.message : "Unable to load permissions.");
+      setError(
+        value instanceof Error ? value.message : "Unable to load permissions.",
+      );
     } finally {
       setAccessLoading(false);
     }
   }, []);
+
   const loadAssets = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -387,7 +422,9 @@ export default function Assets() {
           method: creating ? "POST" : "PATCH",
           headers: requestHeaders(true),
           body: JSON.stringify({
-            assignedUserId: form.assignedUserId ? Number(form.assignedUserId) : null,
+            assignedUserId: form.assignedUserId
+              ? Number(form.assignedUserId)
+              : null,
             assetTag: form.assetTag.trim(),
             category: form.category,
             brand: form.brand.trim() || null,
@@ -796,9 +833,12 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="asset-tag">Asset Tag</label>
+                    <label htmlFor="asset-tag" style={FIELD_LABEL_STYLE}>
+                      Asset Tag
+                    </label>
                     <input
                       id="asset-tag"
+                      style={FIELD_SELECT_STYLE}
                       value={form.assetTag}
                       maxLength={100}
                       onChange={(event) =>
@@ -811,9 +851,12 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="asset-category">Category</label>
+                    <label htmlFor="asset-category" style={FIELD_LABEL_STYLE}>
+                      Category
+                    </label>
                     <select
                       id="asset-category"
+                      style={FIELD_SELECT_STYLE}
                       value={form.category}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -832,9 +875,12 @@ export default function Assets() {
                     </select>
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="asset-brand">Brand</label>
+                    <label htmlFor="asset-brand" style={FIELD_LABEL_STYLE}>
+                      Brand
+                    </label>
                     <input
                       id="asset-brand"
+                      style={FIELD_SELECT_STYLE}
                       value={form.brand}
                       maxLength={100}
                       onChange={(event) =>
@@ -846,9 +892,12 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="asset-model">Model</label>
+                    <label htmlFor="asset-model" style={FIELD_LABEL_STYLE}>
+                      Model
+                    </label>
                     <input
                       id="asset-model"
+                      style={FIELD_SELECT_STYLE}
                       value={form.model}
                       maxLength={100}
                       onChange={(event) =>
@@ -860,9 +909,12 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="asset-serial">Serial Number</label>
+                    <label htmlFor="asset-serial" style={FIELD_LABEL_STYLE}>
+                      Serial Number
+                    </label>
                     <input
                       id="asset-serial"
+                      style={FIELD_SELECT_STYLE}
                       value={form.serialNumber}
                       maxLength={150}
                       onChange={(event) =>
@@ -874,9 +926,12 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="asset-status">Status</label>
+                    <label htmlFor="asset-status" style={FIELD_LABEL_STYLE}>
+                      Status
+                    </label>
                     <select
                       id="asset-status"
+                      style={FIELD_SELECT_STYLE}
                       value={form.status}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -890,11 +945,14 @@ export default function Assets() {
                       ))}
                     </select>
                   </div>
-                  
+
                   <div className="asset-field">
-                    <label htmlFor="asset-location">Location</label>
+                    <label htmlFor="asset-location" style={FIELD_LABEL_STYLE}>
+                      Location
+                    </label>
                     <input
                       id="asset-location"
+                      style={FIELD_SELECT_STYLE}
                       value={form.location}
                       maxLength={150}
                       onChange={(event) =>
@@ -906,10 +964,13 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="purchase-date">Purchase Date</label>
+                    <label htmlFor="purchase-date" style={FIELD_LABEL_STYLE}>
+                      Purchase Date
+                    </label>
                     <input
                       id="purchase-date"
                       type="date"
+                      style={FIELD_SELECT_STYLE}
                       value={form.purchaseDate}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -920,12 +981,15 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="purchase-cost">Purchase Cost</label>
+                    <label htmlFor="purchase-cost" style={FIELD_LABEL_STYLE}>
+                      Purchase Cost
+                    </label>
                     <input
                       id="purchase-cost"
                       type="number"
                       min="0"
                       step="0.01"
+                      style={FIELD_SELECT_STYLE}
                       value={form.purchaseCost}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -936,10 +1000,13 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field">
-                    <label htmlFor="warranty-end">Warranty End</label>
+                    <label htmlFor="warranty-end" style={FIELD_LABEL_STYLE}>
+                      Warranty End
+                    </label>
                     <input
                       id="warranty-end"
                       type="date"
+                      style={FIELD_SELECT_STYLE}
                       value={form.warrantyEnd}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -950,11 +1017,14 @@ export default function Assets() {
                     />
                   </div>
                   <div className="asset-field asset-notes-field">
-                    <label htmlFor="asset-notes">Notes</label>
+                    <label htmlFor="asset-notes" style={FIELD_LABEL_STYLE}>
+                      Notes
+                    </label>
                     <textarea
                       id="asset-notes"
                       rows={4}
                       maxLength={1000}
+                      style={FIELD_CONTROL_STYLE}
                       value={form.notes}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -1165,7 +1235,3 @@ export default function Assets() {
     </Master>
   );
 }
-
-
-
-

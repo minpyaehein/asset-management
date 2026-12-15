@@ -62,6 +62,30 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001",
   SIZE = 10,
   statuses: TransferStatus[] = ["Pending", "Approved", "Completed", "Rejected"];
 
+const FIELD_LABEL_STYLE = {
+  display: "flex",
+  flexDirection: "column" as const,
+  gap: "8px",
+  fontSize: "14px",
+  fontWeight: 600,
+  color: "#111827",
+  minWidth: 0,
+};
+
+const FIELD_CONTROL_STYLE = {
+  display: "block",
+  width: "100%",
+  height: "44px",
+  padding: "0 12px",
+  fontSize: "14px",
+  fontWeight: 500,
+  border: "1px solid #d1d5db",
+  borderRadius: "8px",
+  backgroundColor: "#ffffff",
+  color: "#111827",
+  boxSizing: "border-box" as const,
+};
+
 const empty = (): Form => ({
   assignedUserId: "",
   assetTag: "",
@@ -439,6 +463,38 @@ export default function AssetTransfer() {
   return (
     <Master>
       <section className="content transfer-page">
+          <style jsx global>{`
+.transfer-page { --ui-navy:#112e6a; color:#111827; font-size:14px; }
+.transfer-page .transfer-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; }
+.transfer-page .transfer-hero p { color:#64748b; font-size:14px; line-height:1.6; }
+.transfer-page .transfer-stats article { border:1px solid #e5e7eb; border-radius:14px; padding:17px; background:white; }
+.transfer-page .transfer-stats span { font-size:12px; font-weight:600; color:#64748b; }
+.transfer-page .transfer-stats strong { font-size:24px; font-weight:750; }
+.transfer-page .panel { border:1px solid #e5e7eb; border-radius:14px; background:white; overflow:hidden; }
+.transfer-page .panel-head h2,.transfer-page .transfer-toolbar h2 { font-size:19px; font-weight:700; }
+.transfer-page .panel-head p,.transfer-page .transfer-toolbar p { font-size:13px; color:#64748b; }
+.transfer-page .transfer-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
+.transfer-page .transfer-form-grid > * { min-width:0; }
+.transfer-page .transfer-form-grid > :first-child { grid-column:1/-1; width:min(100%,420px); }
+.transfer-page .transfer-form-grid label { min-width:0; display:flex; flex-direction:column; gap:8px; font-size:14px; font-weight:600; }
+.transfer-page .transfer-form-grid input,.transfer-page .transfer-form-grid select,.transfer-page .transfer-toolbar input,.transfer-page .transfer-toolbar select { min-width:0; min-height:44px; box-sizing:border-box; border:1px solid #d1d5db; border-radius:9px; background:white; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
+.transfer-page .transfer-form-grid input,.transfer-page .transfer-form-grid select { width:100%; }
+.transfer-page .transfer-form-grid .transfer-asset-fields { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.transfer-page .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
+.transfer-page .btn.primary,.transfer-page .transfer-page-number.active { background:#112e6a; color:white; }
+.transfer-page .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
+.transfer-page .table-wrap table { min-width:1150px; width:100%; table-layout:fixed; }
+.transfer-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; }
+.transfer-page .table-wrap td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; font-weight:400; }
+.transfer-page .table-wrap th:last-child,.transfer-page .table-wrap td:last-child { width:300px; min-width:300px; }
+.transfer-page .table-wrap td:last-child { overflow:visible; }
+.transfer-page .table-wrap td:last-child .table-actions { display:flex; flex-wrap:nowrap; gap:7px; width:max-content; }
+.transfer-page .table-wrap td:last-child .mini-btn { flex:0 0 auto; min-height:34px; padding:7px 10px; white-space:nowrap; font-size:12px; font-weight:600; }
+.transfer-page .transfer-workflow { font-size:11px; font-weight:700; }
+.transfer-page .transfer-dialog { border-radius:17px; }
+.transfer-page .transfer-detail-grid strong,.transfer-page .transfer-route strong { overflow-wrap:anywhere; }
+@media(max-width:700px){ .transfer-page .transfer-form-grid { grid-template-columns:minmax(0,1fr); } .transfer-page .transfer-form-grid > * { grid-column:1/-1 !important; } .transfer-page .transfer-form-grid .transfer-asset-fields { grid-template-columns:minmax(0,1fr); } .transfer-page .transfer-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+`}</style>
         <header className="transfer-hero">
           <div>
             <div className="eyebrow">Operations</div>
@@ -555,17 +611,11 @@ export default function AssetTransfer() {
                     disabled={saving}
                   />
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "1rem",
-                      gridColumn: "1 / -1",
-                    }}
-                  >
-                    <label>
-                      Asset Category
+                  <div className="transfer-asset-fields">
+                    <label style={FIELD_LABEL_STYLE}>
+                      <span>Asset Category</span>
                       <select
+                        style={FIELD_CONTROL_STYLE}
                         value={selectedCategory}
                         onChange={(e) => handleCategoryChange(e.target.value)}
                       >
@@ -578,9 +628,10 @@ export default function AssetTransfer() {
                       </select>
                     </label>
 
-                    <label>
-                      Asset Tag
+                    <label style={FIELD_LABEL_STYLE}>
+                      <span>Asset Tag</span>
                       <select
+                        style={FIELD_CONTROL_STYLE}
                         value={form.assetTag}
                         onChange={(e) => handleAssetTagChange(e.target.value)}
                         required
@@ -605,9 +656,10 @@ export default function AssetTransfer() {
                       ["requestedBy", "Requested By"],
                     ] as const
                   ).map(([k, l]) => (
-                    <label key={k}>
-                      {l}
+                    <label key={k} style={FIELD_LABEL_STYLE}>
+                      <span>{l}</span>
                       <input
+                        style={FIELD_CONTROL_STYLE}
                         value={form[k]}
                         maxLength={150}
                         onChange={(e) =>
@@ -616,19 +668,21 @@ export default function AssetTransfer() {
                       />
                     </label>
                   ))}
-                  <label>
-                    Date
+                  <label style={FIELD_LABEL_STYLE}>
+                    <span>Date</span>
                     <input
                       type="date"
+                      style={FIELD_CONTROL_STYLE}
                       value={form.date}
                       onChange={(e) =>
                         setForm((c) => ({ ...c, date: e.target.value }))
                       }
                     />
                   </label>
-                  <label>
-                    Status
+                  <label style={FIELD_LABEL_STYLE}>
+                    <span>Status</span>
                     <select
+                      style={FIELD_CONTROL_STYLE}
                       value={form.status}
                       onChange={(e) =>
                         setForm((c) => ({

@@ -3,16 +3,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Master from "./master";
 
-function today(): string {
-  const now = new Date();
-  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+function toLocalIsoDate(date: Date): string {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return localDate.toISOString().slice(0, 10);
+}
+
+function today(): string {
+  return toLocalIsoDate(new Date());
 }
 
 const INITIAL_TODAY = today();
 
 type AuditLog = {
   id: number;
+  fullName?: string | null;
+  userFullName?: string | null;
   userName: string | null;
   userId: number | null;
   action: string;
@@ -26,6 +31,13 @@ type AuditLog = {
   newValues?: unknown;
   ipAddress?: string | null;
   createdAt: string;
+};
+
+type UserDirectoryItem = {
+  id: number;
+  fullName?: string | null;
+  name?: string | null;
+  username?: string | null;
 };
 
 type CurrentUser = {
@@ -44,6 +56,19 @@ type AssignedRole = {
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 const REFRESH_SECONDS = 5;
+
+function resolveFullName(
+  row: Pick<AuditLog, "fullName" | "userFullName" | "userName" | "userId">,
+  userNamesById: Record<number, string>,
+): string {
+  const fromRow =
+    row.fullName?.trim() ||
+    row.userFullName?.trim() ||
+    (row.userId ? userNamesById[row.userId]?.trim() : "") ||
+    row.userName?.trim();
+  if (fromRow) return fromRow;
+  return row.userId ? `User #${row.userId}` : "System";
+}
 
 function actionClass(action: string) {
   const value = action.toUpperCase();
@@ -232,6 +257,9 @@ export default function AuditLogs() {
   const [canView, setCanView] = useState(false);
   const [accessLoading, setAccessLoading] = useState(true);
   const [rows, setRows] = useState<AuditLog[]>([]);
+  const [userNamesById, setUserNamesById] = useState<Record<number, string>>(
+    {},
+  );
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -252,6 +280,33 @@ export default function AuditLogs() {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
   }, []);
+
+  const loadUserDirectory = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/users`, {
+        headers: authHeaders(),
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const body = await response.json().catch(() => null);
+      const list: UserDirectoryItem[] = Array.isArray(body)
+        ? body
+        : Array.isArray(body?.data)
+          ? body.data
+          : [];
+      const nextMap: Record<number, string> = {};
+      for (const item of list) {
+        if (typeof item?.id === "number") {
+          const label =
+            item.fullName?.trim() || item.name?.trim() || item.username?.trim();
+          if (label) nextMap[item.id] = label;
+        }
+      }
+      setUserNamesById(nextMap);
+    } catch {
+      // Optional directory lookup; ignore errors if /users is restricted
+    }
+  }, [authHeaders]);
 
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
@@ -341,13 +396,14 @@ export default function AuditLogs() {
   useEffect(() => {
     if (accessLoading || !canView) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadUserDirectory();
     void loadLogs();
     const timer = window.setInterval(
       () => void loadLogs(true),
       REFRESH_SECONDS * 1000,
     );
     return () => window.clearInterval(timer);
-  }, [accessLoading, canView, loadLogs]);
+  }, [accessLoading, canView, loadLogs, loadUserDirectory]);
 
   const modules = useMemo(
     () => ["All", ...Array.from(new Set(rows.map((row) => row.module))).sort()],
@@ -361,9 +417,13 @@ export default function AuditLogs() {
   const filteredRows = useMemo(() => {
     const query = search.trim().toLowerCase();
     return rows.filter((row) => {
+      const displayName = resolveFullName(row, userNamesById);
       const matchesSearch =
         !query ||
         [
+          displayName,
+          row.fullName,
+          row.userFullName,
           row.userName,
           row.userId,
           row.module,
@@ -382,7 +442,7 @@ export default function AuditLogs() {
         (actionFilter === "All" || row.action === actionFilter)
       );
     });
-  }, [actionFilter, moduleFilter, rows, search]);
+  }, [actionFilter, moduleFilter, rows, search, userNamesById]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -405,12 +465,20 @@ export default function AuditLogs() {
     ["UPDATE", "EDIT"].includes(row.action.toUpperCase()),
   ).length;
 
-  const hasActiveFilters =
-    Boolean(search) ||
-    moduleFilter !== "All" ||
-    actionFilter !== "All" ||
-    fromDate !== INITIAL_TODAY ||
-    toDate !== INITIAL_TODAY;
+  const activeFilterCount = [
+    Boolean(search.trim()),
+    moduleFilter !== "All",
+    actionFilter !== "All",
+    fromDate !== INITIAL_TODAY || toDate !== INITIAL_TODAY,
+  ].filter(Boolean).length;
+
+  const clearAllFilters = () => {
+    setSearch("");
+    setModuleFilter("All");
+    setActionFilter("All");
+    setFromDate(INITIAL_TODAY);
+    setToDate(INITIAL_TODAY);
+  };
 
   if (accessLoading)
     return (
@@ -441,6 +509,45 @@ export default function AuditLogs() {
   return (
     <Master>
       <section className="content audit-page">
+          <style jsx global>{`
+.audit-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.audit-page .audit-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.audit-page .audit-hero p { font-size:14px; line-height:1.6; color:#64748b; }
+.audit-page .audit-stats article { border:1px solid var(--ui-border); border-radius:14px; background:#fff; padding:17px; }
+.audit-page .audit-stats small { font-size:12px; color:#64748b; font-weight:600; }
+.audit-page .audit-stats strong { font-size:24px; font-weight:750; color:#111827; }
+.audit-page .audit-card { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
+.audit-page .audit-toolbar { padding:17px 20px; gap:10px; }
+.audit-page .audit-toolbar input, .audit-page .audit-toolbar select { min-height:42px !important; border:1px solid #d1d5db !important; border-radius:8px !important; background:#fff !important; color:#111827 !important; font-size:14px !important; font-weight:500; }
+.audit-page .audit-toolbar label { font-size:13px !important; font-weight:600 !important; color:#111827 !important; }
+.audit-page .audit-toolbar button { min-height:40px; border-radius:8px; font-weight:600; }
+.audit-page .audit-table-wrap { overflow-x:auto; width:100%; }
+.audit-page .audit-table { min-width:850px; width:100%; table-layout:fixed; }
+.audit-page .audit-table th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; font-size:12px; font-weight:700; color:#475569; padding:13px 14px; }
+.audit-page .audit-table td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
+.audit-page .audit-table td:nth-child(2) { width:34%; }
+.audit-page .audit-table td:last-child { overflow:visible; width:60px; }
+.audit-page .audit-activity { min-width:0; }
+.audit-page .audit-activity p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.audit-page .audit-modal { max-width:min(900px,95vw); border-radius:17px; }
+.audit-page .audit-detail-grid strong, .audit-page .audit-description p { overflow-wrap:anywhere; }
+.audit-page button:focus-visible, .audit-page input:focus-visible, .audit-page select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:650px){ .audit-page .audit-toolbar { padding:14px; } .audit-page .audit-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.audit-page .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
+.audit-page .audit-hero h1 { font-weight:750; }
+.audit-page .audit-table td { font-weight:400; }
+.audit-page .audit-table td strong { font-weight:600; }
+.audit-page .audit-table td:last-child { min-width:72px; width:72px; text-align:center; }
+.audit-page .audit-open { min-width:34px; min-height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; }
+.audit-page .audit-action,.audit-page .audit-module { font-size:11px; font-weight:700; }
+.audit-page .audit-toolbar select { font-weight:500 !important; }
+.audit-page .audit-pagination button { font-size:12px; font-weight:600; }
+.audit-page .audit-pagination button.active { background:#112e6a; color:white; }
+.audit-page .audit-modal h2 { font-size:22px; font-weight:700; }
+.audit-page .audit-detail-grid span,.audit-page .audit-description > span { font-size:12px; font-weight:600; }
+.audit-page .audit-detail-grid strong { font-size:14px; font-weight:500; }
+`}</style>
         <header className="audit-hero">
           <div>
             <div className="eyebrow">Security & Monitoring</div>
@@ -516,14 +623,14 @@ export default function AuditLogs() {
               flexDirection: "row",
               flexWrap: "wrap",
               alignItems: "center",
-              gap: "8px",
+              gap: "10px",
             }}
           >
             <div
               className="audit-search-wrap"
               style={{
-                flex: "1 1 170px",
-                minWidth: "150px",
+                flex: "1 1 200px",
+                minWidth: "170px",
                 width: "auto",
               }}
             >
@@ -538,11 +645,20 @@ export default function AuditLogs() {
                 style={{ width: "100%" }}
               />
             </div>
+
             <select
               value={moduleFilter}
               onChange={(event) => setModuleFilter(event.target.value)}
               aria-label="Filter by module"
-              style={{ width: "auto", minWidth: "115px", flex: "0 0 auto" }}
+              style={{
+                width: "auto",
+                minWidth: "130px",
+                flex: "0 0 auto",
+                height: "36px",
+                borderRadius: "8px",
+                padding: "0 10px",
+                fontSize: "13px",
+              }}
             >
               {modules.map((module) => (
                 <option key={module} value={module}>
@@ -550,11 +666,20 @@ export default function AuditLogs() {
                 </option>
               ))}
             </select>
+
             <select
               value={actionFilter}
               onChange={(event) => setActionFilter(event.target.value)}
               aria-label="Filter by action"
-              style={{ width: "auto", minWidth: "110px", flex: "0 0 auto" }}
+              style={{
+                width: "auto",
+                minWidth: "120px",
+                flex: "0 0 auto",
+                height: "36px",
+                borderRadius: "8px",
+                padding: "0 10px",
+                fontSize: "13px",
+              }}
             >
               {actions.map((action) => (
                 <option key={action} value={action}>
@@ -562,82 +687,129 @@ export default function AuditLogs() {
                 </option>
               ))}
             </select>
-            <label
+
+            <div
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: "6px",
-                whiteSpace: "nowrap",
-                fontSize: "12.5px",
-                fontWeight: 500,
-                width: "auto",
+                flexWrap: "wrap",
+                gap: "8px",
+                padding: "4px 10px",
+                borderRadius: "10px",
+                border: "1px solid rgba(148, 163, 184, 0.35)",
+                backgroundColor: "rgba(148, 163, 184, 0.06)",
                 flex: "0 0 auto",
               }}
             >
-              <span>From</span>
-              <input
-                type="date"
-                aria-label="From Date"
-                value={fromDate}
-                onChange={(e) => {
-                  const nextFrom = e.target.value;
-                  setFromDate(nextFrom);
-                  if (toDate && nextFrom > toDate) {
-                    setToDate(nextFrom);
-                  }
-                }}
+              <label
                 style={{
-                  padding: "7px 8px",
-                  fontSize: "12.5px",
-                  width: "124px",
-                }}
-              />
-            </label>
-            <label
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                whiteSpace: "nowrap",
-                fontSize: "12.5px",
-                fontWeight: 500,
-                width: "auto",
-                flex: "0 0 auto",
-              }}
-            >
-              <span>To</span>
-              <input
-                type="date"
-                aria-label="To Date"
-                min={fromDate}
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                style={{
-                  padding: "7px 8px",
-                  fontSize: "12.5px",
-                  width: "124px",
-                }}
-              />
-            </label>
-            {hasActiveFilters && (
-              <button
-                className="audit-clear"
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setModuleFilter("All");
-                  setActionFilter("All");
-                  setFromDate(INITIAL_TODAY);
-                  setToDate(INITIAL_TODAY);
-                }}
-                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  color: "#475569",
+                  margin: 0,
                   whiteSpace: "nowrap",
-                  padding: "7px 10px",
-                  width: "auto",
+                }}
+              >
+                <span>From date</span>
+                <input
+                  type="date"
+                  aria-label="From date"
+                  value={fromDate}
+                  onChange={(e) => {
+                    const nextFrom = e.target.value;
+                    setFromDate(nextFrom);
+                    if (toDate && nextFrom > toDate) {
+                      setToDate(nextFrom);
+                    }
+                  }}
+                  style={{
+                    height: "28px",
+                    padding: "0 6px",
+                    fontSize: "12px",
+                    borderRadius: "6px",
+                    border: "1px solid rgba(148, 163, 184, 0.4)",
+                    backgroundColor: "transparent",
+                    color: "inherit",
+                  }}
+                />
+              </label>
+
+              <label
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  color: "#475569",
+                  margin: 0,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <span>To date</span>
+                <input
+                  type="date"
+                  aria-label="To date"
+                  min={fromDate}
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  style={{
+                    height: "28px",
+                    padding: "0 6px",
+                    fontSize: "12px",
+                    borderRadius: "6px",
+                    border: "1px solid rgba(148, 163, 184, 0.4)",
+                    backgroundColor: "transparent",
+                    color: "inherit",
+                  }}
+                />
+              </label>
+            </div>
+
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  height: "36px",
+                  padding: "0 12px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(239, 68, 68, 0.35)",
+                  backgroundColor: "rgba(239, 68, 68, 0.08)",
+                  color: "#dc2626",
+                  fontSize: "12.5px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
                   flex: "0 0 auto",
                 }}
               >
-                Clear filters
+                <CloseIcon />
+                <span>Clear filters</span>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    minWidth: "18px",
+                    height: "18px",
+                    padding: "0 5px",
+                    borderRadius: "999px",
+                    backgroundColor: "#dc2626",
+                    color: "#ffffff",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    lineHeight: 1,
+                  }}
+                >
+                  {activeFilterCount}
+                </span>
               </button>
             )}
           </div>
@@ -686,64 +858,64 @@ export default function AuditLogs() {
                     </td>
                   </tr>
                 ) : (
-                  pageRows.map((row) => (
-                    <tr
-                      key={row.id}
-                      onClick={() => setSelectedLog(row)}
-                      tabIndex={0}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") setSelectedLog(row);
-                      }}
-                    >
-                      <td>
-                        <div className="audit-user">
-                          <span className="audit-avatar">
-                            {initials(row.userName, row.userId)}
-                          </span>
-                          <div>
-                            <strong>
-                              {row.userName ??
-                                (row.userId ? `User #${row.userId}` : "System")}
-                            </strong>
-                            <small>
-                              {row.userId
-                                ? `ID ${row.userId}`
-                                : "Automated action"}
-                            </small>
+                  pageRows.map((row) => {
+                    const displayName = resolveFullName(row, userNamesById);
+                    return (
+                      <tr
+                        key={row.id}
+                        onClick={() => setSelectedLog(row)}
+                        tabIndex={0}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") setSelectedLog(row);
+                        }}
+                      >
+                        <td>
+                          <div className="audit-user">
+                            <span className="audit-avatar">
+                              {initials(displayName, row.userId)}
+                            </span>
+                            <div>
+                              <strong>{displayName}</strong>
+                              <small>
+                                {row.userId
+                                  ? `ID ${row.userId}`
+                                  : "Automated action"}
+                              </small>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td>
-                        <div className="audit-activity">
-                          <span
-                            className={`audit-action ${actionClass(row.action)}`}
+                        </td>
+                        <td>
+                          <div className="audit-activity">
+                            <span
+                              className={`audit-action ${actionClass(row.action)}`}
+                            >
+                              {row.action}
+                            </span>
+                            <p>{row.description}</p>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="audit-module">{row.module}</span>
+                        </td>
+                        <td>
+                          <time>{formatDate(row.createdAt)}</time>
+                        </td>
+                        <td>
+                          <button
+                            className="audit-open"
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setSelectedLog(row);
+                            }}
+                            aria-label={`View audit record ${row.id}`}
                           >
-                            {row.action}
-                          </span>
-                          <p>{row.description}</p>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="audit-module">{row.module}</span>
-                      </td>
-                      <td>
-                        <time>{formatDate(row.createdAt)}</time>
-                      </td>
-                      <td>
-                        <button
-                          className="audit-open"
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setSelectedLog(row);
-                          }}
-                          aria-label={`View audit record ${row.id}`}
-                        >
-                          <EyeIcon />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                            <EyeIcon />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -829,10 +1001,7 @@ export default function AuditLogs() {
                 <div>
                   <span>User</span>
                   <strong>
-                    {selectedLog.userName ??
-                      (selectedLog.userId
-                        ? `User #${selectedLog.userId}`
-                        : "System")}
+                    {resolveFullName(selectedLog, userNamesById)}
                   </strong>
                 </div>
                 <div>

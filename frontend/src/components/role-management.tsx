@@ -533,7 +533,44 @@ export default function RoleManagement() {
 
   return (
     <Master>
-      <section className="content">
+      <section className="content role-management-page">
+        <style jsx global>{`
+.role-management-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.role-management-page .page-head h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.role-management-page .page-head p { font-size:14px; font-weight:400; line-height:1.6; color:#64748b; }
+.role-management-page .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
+.role-management-page .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
+.role-management-page .panel-head h2 { font-size:19px; font-weight:700; color:#111827; }
+.role-management-page .panel-head p { font-size:13px; font-weight:400; color:#64748b; }
+.role-management-page .role-field label { display:block; margin-bottom:8px; font-size:14px; font-weight:600; color:#111827; }
+.role-management-page .role-field input,.role-management-page .role-field textarea,.role-management-page .role-table-wrap select { box-sizing:border-box; max-width:100%; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:10px 12px; }
+.role-management-page .role-field input,.role-management-page .role-table-wrap select { min-height:44px; }
+.role-management-page .role-field textarea { min-height:105px; resize:vertical; }
+.role-management-page .role-quick-grid { gap:14px; }
+.role-management-page .role-quick-box { min-width:0; border:1px solid var(--ui-border); border-radius:12px; padding:16px; }
+.role-management-page .role-quick-box strong,.role-management-page .role-column-actions > strong { font-size:14px; font-weight:700; }
+.role-management-page .role-column-actions label,.role-management-page .row-permissions label { font-size:12px; font-weight:600; }
+.role-management-page input[type="checkbox"] { accent-color:var(--ui-navy); }
+.role-management-page .role-table-wrap,.role-management-page .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
+.role-management-page .role-table-wrap table { min-width:830px; width:100%; }
+.role-management-page .table-wrap table { min-width:980px; width:100%; table-layout:fixed; }
+.role-management-page .role-table-wrap th,.role-management-page .table-wrap th { padding:13px 14px; font-size:12px; font-weight:700; color:#475569; white-space:normal !important; overflow:visible !important; text-overflow:clip !important; }
+.role-management-page .role-table-wrap td,.role-management-page .table-wrap td { padding:13px 14px; font-size:13px; font-weight:400; }
+.role-management-page .table-wrap td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.role-management-page .table-wrap th:last-child,.role-management-page .table-wrap td:last-child { width:290px; min-width:290px; }
+.role-management-page .table-wrap td:last-child { overflow:visible; }
+.role-management-page .table-actions { display:flex; align-items:center; flex-wrap:nowrap; gap:7px; width:max-content; }
+.role-management-page .mini-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-height:34px; padding:7px 10px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; }
+.role-management-page .role-status,.role-management-page .role-access-badge,.role-management-page .role-in-use { font-size:11px; font-weight:700; }
+.role-management-page .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
+.role-management-page .btn.primary,.role-management-page .role-page-number.active { background:var(--ui-navy); color:#fff; }
+.role-management-page .role-detail-dialog { max-width:min(950px,96vw); border-radius:17px; }
+.role-management-page .role-detail-header h2 { font-size:22px; font-weight:700; }
+.role-management-page .role-detail-summary span { font-size:12px; font-weight:600; }
+.role-management-page .role-detail-summary strong { font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+.role-management-page button:focus-visible,.role-management-page input:focus-visible,.role-management-page textarea:focus-visible,.role-management-page select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:700px){ .role-management-page .role-quick-grid { grid-template-columns:minmax(0,1fr); } .role-management-page .page-head { flex-wrap:wrap; } }
+`}</style>
         <div className="page-head">
           <div>
             <div className="eyebrow">Administration</div>

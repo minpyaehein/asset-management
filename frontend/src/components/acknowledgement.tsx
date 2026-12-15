@@ -78,6 +78,35 @@ type FormState = {
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 
+const FIELD_LABEL_STYLE = {
+  display: "flex",
+  flexDirection: "column" as const,
+  gap: "8px",
+  fontSize: "14px",
+  fontWeight: 600,
+  color: "#111827",
+  minWidth: 0,
+};
+
+const FIELD_CONTROL_STYLE = {
+  display: "block",
+  width: "100%",
+  padding: "10px 12px",
+  fontSize: "14px",
+  fontWeight: 500,
+  border: "1px solid #d1d5db",
+  borderRadius: "8px",
+  backgroundColor: "#ffffff",
+  color: "#111827",
+  boxSizing: "border-box" as const,
+};
+
+const FIELD_SELECT_STYLE = {
+  ...FIELD_CONTROL_STYLE,
+  height: "44px",
+  padding: "0 12px",
+};
+
 const emptyForm = (): FormState => ({
   assignedUserId: "",
   reference: "",
@@ -529,6 +558,53 @@ export default function Acknowledgement() {
   return (
     <Master>
       <section className="content acknowledgement-page">
+          <style jsx global>{`
+.acknowledgement-page { --ui-navy:#112e6a; color:#111827; font-size:14px; }
+.acknowledgement-page .ack-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; }
+.acknowledgement-page .ack-hero p { color:#64748b; font-size:14px; font-weight:400; line-height:1.6; }
+.acknowledgement-page .ack-stats article { border:1px solid #e5e7eb; border-radius:14px; background:#fff; padding:17px; }
+.acknowledgement-page .ack-stats span { font-size:12px; font-weight:600; color:#64748b; }
+.acknowledgement-page .ack-stats strong { font-size:24px; font-weight:750; }
+.acknowledgement-page .panel { background:#fff; border:1px solid #e5e7eb; border-radius:14px; overflow:hidden; }
+.acknowledgement-page .panel-head h2,.acknowledgement-page .ack-toolbar h2 { font-size:19px; font-weight:700; }
+.acknowledgement-page .panel-head p,.acknowledgement-page .ack-toolbar p { font-size:13px; font-weight:400; color:#64748b; }
+.acknowledgement-page .ack-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
+.acknowledgement-page .ack-form-grid > * { min-width:0; }
+.acknowledgement-page .ack-form-grid > :first-child { grid-column:1/-1; width:min(100%,420px); }
+.acknowledgement-page .ack-form-grid label { display:flex; flex-direction:column; min-width:0; gap:8px; font-size:14px; font-weight:600; color:#111827; }
+.acknowledgement-page .ack-form-grid input,.acknowledgement-page .ack-form-grid select,.acknowledgement-page .ack-form-grid textarea,.acknowledgement-page .ack-toolbar input,.acknowledgement-page .ack-toolbar select { box-sizing:border-box; min-width:0; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; min-height:44px; }
+.acknowledgement-page .ack-form-grid input,.acknowledgement-page .ack-form-grid select,.acknowledgement-page .ack-form-grid textarea { width:100%; }
+.acknowledgement-page .ack-form-grid textarea { padding:12px; min-height:110px; resize:vertical; }
+.acknowledgement-page .ack-form-grid .ack-asset-fields { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; min-width:0; }
+.acknowledgement-page .ack-form-grid .wide { grid-column:1/-1; }
+/* Explicit rows keep Reference and Status aligned without blank grid cells. */
+.acknowledgement-page .ack-form-grid > :nth-child(1) { grid-column:1/-1; grid-row:1; width:100%; }
+.acknowledgement-page .ack-form-grid > :nth-child(2) { grid-column:1; grid-row:2; }
+.acknowledgement-page .ack-form-grid > :nth-child(6) { grid-column:2; grid-row:2; }
+.acknowledgement-page .ack-form-grid > .ack-asset-fields { grid-column:1/-1; grid-row:3; }
+.acknowledgement-page .ack-form-grid > :nth-child(4) { grid-column:1; grid-row:4; }
+.acknowledgement-page .ack-form-grid > :nth-child(5) { grid-column:2; grid-row:4; }
+.acknowledgement-page .ack-form-grid > .wide { grid-column:1/-1; grid-row:5; }
+.acknowledgement-page .ack-form-grid > :first-child select { width:100%; }
+.acknowledgement-page .ack-editor-head > button { font-size:20px; font-weight:600; line-height:1; }
+
+.acknowledgement-page .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
+.acknowledgement-page .btn.primary,.acknowledgement-page .ack-page-number.active { background:#112e6a; color:#fff; }
+.acknowledgement-page .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
+.acknowledgement-page .table-wrap table { min-width:1050px; width:100%; table-layout:fixed; }
+.acknowledgement-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
+.acknowledgement-page .table-wrap td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; font-weight:400; }
+.acknowledgement-page .table-wrap th:last-child,.acknowledgement-page .table-wrap td:last-child { width:300px; min-width:300px; }
+.acknowledgement-page .table-wrap td:last-child { overflow:visible; }
+.acknowledgement-page .table-wrap td:last-child .table-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:7px; width:max-content; }
+.acknowledgement-page .table-wrap td:last-child .mini-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-height:34px; min-width:55px; padding:7px 10px; white-space:nowrap; font-size:12px; font-weight:600; }
+.acknowledgement-page .ack-badge { font-size:11px; font-weight:700; }
+.acknowledgement-page .ack-modal { border-radius:17px; }
+.acknowledgement-page .ack-detail-grid span { font-size:12px; font-weight:600; }
+.acknowledgement-page .ack-detail-grid strong { overflow-wrap:anywhere; }
+.acknowledgement-page button:focus-visible,.acknowledgement-page input:focus-visible,.acknowledgement-page select:focus-visible,.acknowledgement-page textarea:focus-visible { outline:2px solid #112e6a; outline-offset:2px; }
+@media(max-width:700px) { .acknowledgement-page .ack-form-grid { grid-template-columns:minmax(0,1fr); } .acknowledgement-page .ack-form-grid > * { grid-column:1/-1 !important; grid-row:auto !important; } .acknowledgement-page .ack-form-grid .ack-asset-fields { grid-template-columns:minmax(0,1fr); } .acknowledgement-page .ack-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+`}</style>
         <header className="ack-hero">
           <div>
             <div className="eyebrow">Asset assignment</div>
@@ -652,9 +728,10 @@ export default function Acknowledgement() {
                     }
                     disabled={saving}
                   />
-                  <label>
-                    Reference
+                  <label style={FIELD_LABEL_STYLE}>
+                    <span>Reference</span>
                     <input
+                      style={FIELD_SELECT_STYLE}
                       value={form.reference}
                       maxLength={100}
                       onChange={(event) =>
@@ -667,17 +744,11 @@ export default function Acknowledgement() {
                     />
                   </label>
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "1rem",
-                      gridColumn: "1 / -1",
-                    }}
-                  >
-                    <label>
-                      Asset Category
+                  <div className="ack-asset-fields">
+                    <label style={FIELD_LABEL_STYLE}>
+                      <span>Asset Category</span>
                       <select
+                        style={FIELD_SELECT_STYLE}
                         value={selectedCategory}
                         onChange={(event) =>
                           handleCategoryChange(event.target.value)
@@ -692,9 +763,10 @@ export default function Acknowledgement() {
                       </select>
                     </label>
 
-                    <label>
-                      Asset Tag
+                    <label style={FIELD_LABEL_STYLE}>
+                      <span>Asset Tag</span>
                       <select
+                        style={FIELD_SELECT_STYLE}
                         value={form.assetTag}
                         onChange={(event) =>
                           handleAssetTagChange(event.target.value)
@@ -711,9 +783,10 @@ export default function Acknowledgement() {
                     </label>
                   </div>
 
-                  <label>
-                    Employee
+                  <label style={FIELD_LABEL_STYLE}>
+                    <span>Employee</span>
                     <select
+                      style={FIELD_SELECT_STYLE}
                       value={form.employeeId}
                       onChange={(event) => {
                         const employee = employees.find(
@@ -734,10 +807,11 @@ export default function Acknowledgement() {
                       ))}
                     </select>
                   </label>
-                  <label>
-                    Issued Date
+                  <label style={FIELD_LABEL_STYLE}>
+                    <span>Issued Date</span>
                     <input
                       type="date"
+                      style={FIELD_SELECT_STYLE}
                       value={form.issuedDate}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -747,9 +821,10 @@ export default function Acknowledgement() {
                       }
                     />
                   </label>
-                  <label>
-                    Status
+                  <label style={FIELD_LABEL_STYLE}>
+                    <span>Status</span>
                     <select
+                      style={FIELD_SELECT_STYLE}
                       value={form.status}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -763,11 +838,12 @@ export default function Acknowledgement() {
                       <option>Declined</option>
                     </select>
                   </label>
-                  <label className="wide">
-                    Notes
+                  <label className="wide" style={FIELD_LABEL_STYLE}>
+                    <span>Notes</span>
                     <textarea
                       rows={4}
                       maxLength={1000}
+                      style={FIELD_CONTROL_STYLE}
                       value={form.notes}
                       onChange={(event) =>
                         setForm((current) => ({

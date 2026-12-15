@@ -287,6 +287,32 @@ export default function Profile() {
   return (
     <Master>
       <section className="content profile-page-content">
+          <style jsx global>{`
+.profile-page-content { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.profile-page-content .page-head h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.profile-page-content .page-head p { font-size:14px; font-weight:400; color:#64748b; line-height:1.6; }
+.profile-page-content .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
+.profile-page-content .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
+.profile-page-content .profile-hero h2 { font-size:22px; font-weight:700; color:#111827; }
+.profile-page-content .profile-hero p { font-size:13px; font-weight:400; color:#64748b; }
+.profile-page-content .profile-role-badge,.profile-page-content .profile-status-badge { font-size:11px; font-weight:700; }
+.profile-page-content .profile-detail-item { min-width:0; }
+.profile-page-content .profile-detail-item span { font-size:12px; font-weight:600; color:#64748b; }
+.profile-page-content .profile-detail-item strong { font-size:14px; font-weight:500; color:#111827; overflow-wrap:anywhere; }
+.profile-page-content .profile-form-grid,.profile-page-content .profile-password-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.profile-page-content .profile-field { min-width:0; }
+.profile-page-content .profile-field label { display:block; margin-bottom:8px; font-size:14px; font-weight:600; color:#111827; }
+.profile-page-content .profile-field input { width:100%; min-width:0; min-height:44px; box-sizing:border-box; padding:0 12px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; }
+.profile-page-content .profile-field input:disabled { background:#f8fafc; color:#64748b; }
+.profile-page-content .profile-field small { display:block; margin-top:7px; font-size:12px; font-weight:400; color:#64748b; }
+.profile-page-content .profile-password-section { border-top:1px solid var(--ui-border); }
+.profile-page-content .profile-password-heading h2 { font-size:19px; font-weight:700; }
+.profile-page-content .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
+.profile-page-content .btn.primary { background:var(--ui-navy); color:#fff; }
+.profile-page-content .profile-form-actions,.profile-page-content .profile-password-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
+.profile-page-content button:focus-visible,.profile-page-content input:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:700px){ .profile-page-content .profile-form-grid,.profile-page-content .profile-password-grid { grid-template-columns:minmax(0,1fr); } .profile-page-content .page-head { flex-wrap:wrap; } }
+`}</style>
         <div className="page-head">
           <div>
             <div className="eyebrow">Account</div>

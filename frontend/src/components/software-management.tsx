@@ -709,6 +709,51 @@ export default function SoftwareManagement() {
   return (
     <Master>
       <section className="content software-page">
+        <style jsx global>{`
+.software-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.software-page .software-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.software-page .software-hero p { font-size:14px; font-weight:400; line-height:1.6; color:#64748b; }
+.software-page .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
+.software-page .software-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
+.software-page .software-stats span { font-size:12px; font-weight:600; color:#64748b; }
+.software-page .software-stats strong { font-size:24px; font-weight:750; color:#111827; }
+.software-page .panel { background:#fff; border:1px solid var(--ui-border); border-radius:14px; overflow:hidden; }
+.software-page .panel-head h2, .software-page .software-toolbar h2 { font-size:19px; font-weight:700; color:#111827; }
+.software-page .panel-head p, .software-page .software-toolbar p { font-size:13px; font-weight:400; color:#64748b; }
+.software-page .software-form-grid label { font-size:14px; font-weight:600; color:#111827; }
+.software-page .software-form-grid-balanced { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:18px; row-gap:18px; align-items:start; }
+.software-page .software-form-grid-balanced > * { min-width:0; }
+.software-page .software-form-grid-balanced > :first-child { grid-column:1 / -1; width:min(100%,420px); }
+.software-page .software-form-grid-balanced > .software-notes-field { grid-column:1 / -1; }
+.software-page .software-form-grid-balanced label { min-width:0; display:flex; flex-direction:column; gap:8px; }
+.software-page .software-form-grid-balanced input, .software-page .software-form-grid-balanced select { width:100%; max-width:100%; box-sizing:border-box; }
+.software-page .software-form-grid-balanced .software-notes-field input { min-height:44px; }
+@media(max-width:700px) { .software-page .software-form-grid-balanced { grid-template-columns:minmax(0,1fr); } .software-page .software-form-grid-balanced > * { grid-column:1 / -1 !important; } .software-page .software-form-grid-balanced > div[style] { grid-template-columns:minmax(0,1fr) !important; } }
+
+.software-page .software-form-grid input, .software-page .software-form-grid select, .software-page .software-toolbar input, .software-page .software-toolbar select { min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
+.software-page .software-form-grid input:focus-visible, .software-page .software-form-grid select:focus-visible, .software-page .software-toolbar input:focus-visible, .software-page .software-toolbar select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+.software-page .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
+.software-page .btn.primary, .software-page .software-page-number.active { background:var(--ui-navy); color:#fff; }
+.software-page .tab-button { font-size:14px; font-weight:600; }
+.software-page .tab-button.active { font-weight:700; color:var(--ui-navy); }
+.software-page .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
+.software-page .table-wrap table { min-width:1100px; width:100%; table-layout:fixed; }
+.software-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; overflow-wrap:normal; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
+.software-page .table-wrap td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; font-weight:400; }
+.software-page .table-wrap th:last-child, .software-page .table-wrap td:last-child { width:300px; min-width:300px; }
+.software-page .table-wrap td:last-child { overflow:visible; white-space:normal; }
+.software-page .table-wrap td:last-child .table-actions { display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:7px; width:max-content; max-width:none; }
+.software-page .table-wrap td:last-child .mini-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-width:55px; min-height:34px; padding:7px 10px; white-space:nowrap; line-height:1.2; }
+.software-page .mini-btn { font-size:12px; font-weight:600; border-radius:7px; }
+.software-page .software-status { font-size:11px; font-weight:700; white-space:nowrap; }
+.software-page .software-detail-dialog { border-radius:17px; }
+.software-page .software-detail-dialog h2 { font-size:22px; font-weight:700; }
+.software-page .software-detail-grid span { font-size:12px; font-weight:600; }
+.software-page .software-detail-grid strong { font-size:14px; font-weight:500; overflow-wrap:anywhere; }
+.software-page .software-pagination p { font-size:12px; font-weight:400; }
+.software-page button:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:650px){ .software-page .software-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .software-page .software-toolbar { align-items:stretch; } .software-page .software-toolbar > div:last-child { width:100%; } }
+`}</style>
         <header className="software-hero">
           <div>
             <div className="eyebrow">Software workspace</div>
@@ -851,7 +896,7 @@ export default function SoftwareManagement() {
             </div>
             <div className="panel-body">
               <form onSubmit={save} noValidate>
-                <div className="software-form-grid">
+                <div className="software-form-grid software-form-grid-balanced">
                   <AssignedUserSelect
                     value={form.assignedUserId ?? ""}
                     onChange={(assignedUserId) =>
@@ -949,7 +994,7 @@ export default function SoftwareManagement() {
                       );
                     }
                     return (
-                      <label key={field.key}>
+                      <label key={field.key} className={field.key === "notes" ? "software-notes-field" : undefined}>
                         {field.label}
                         {field.type === "license-select" ? (
                           <select

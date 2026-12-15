@@ -158,6 +158,36 @@ export default function Notifications() {
   return (
     <Master>
       <section className="content personal-notices">
+        <style jsx global>{`
+.personal-notices { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.personal-notices .notice-head h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.personal-notices .notice-head p { font-size:14px; font-weight:400; line-height:1.6; color:#64748b; }
+.personal-notices .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
+.personal-notices .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
+.personal-notices .btn.primary { background:var(--ui-navy); color:#fff; }
+.personal-notices .notice-controls { gap:14px; }
+.personal-notices .notice-tabs { display:flex; flex-wrap:wrap; gap:6px; }
+.personal-notices .notice-tabs button { min-height:40px; font-size:13px; font-weight:600; border-radius:8px; }
+.personal-notices .notice-tabs button.active { color:var(--ui-navy); font-weight:700; }
+.personal-notices .notice-tabs button span { font-size:11px; font-weight:700; }
+.personal-notices .notice-search { min-width:0; }
+.personal-notices .notice-search input { box-sizing:border-box; min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
+.personal-notices .notice-list { min-width:0; }
+.personal-notices .notice { display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:start; gap:14px; padding:18px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
+.personal-notices .notice.unread { border-left:3px solid var(--ui-navy); background:#f8fbff; }
+.personal-notices .notice > div:nth-child(2) { min-width:0; }
+.personal-notices .notice-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; font-size:14px; font-weight:750; }
+.personal-notices .notice-title h3 { font-size:15px; font-weight:700; line-height:1.45; overflow-wrap:anywhere; }
+.personal-notices .notice p { font-size:13px; font-weight:400; line-height:1.6; overflow-wrap:anywhere; }
+.personal-notices .notice small { font-size:12px; font-weight:400; color:#64748b; }
+.personal-notices .notice-action-cell { display:flex; align-items:center; justify-content:flex-end; min-width:90px; }
+.personal-notices .notice-action-cell button { min-height:34px; padding:7px 12px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; }
+.personal-notices .read-label { font-size:12px; font-weight:700; }
+.personal-notices .notice-empty { padding:36px 20px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
+.personal-notices .notice-empty strong { font-size:15px; font-weight:700; }
+.personal-notices button:focus-visible,.personal-notices input:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:650px) { .personal-notices .notice { grid-template-columns:42px minmax(0,1fr); } .personal-notices .notice-action-cell { grid-column:2; justify-content:flex-start; } .personal-notices .notice-controls { flex-direction:column; align-items:stretch; } .personal-notices .notice-search { width:100%; } }
+`}</style>
         <header className="notice-head">
           <div>
             <div className="eyebrow">Personal Alerts</div>

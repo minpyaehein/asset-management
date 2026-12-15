@@ -508,6 +508,44 @@ export default function MaintenanceCenter() {
   return (
     <Master>
       <section className="content maintenance-page">
+          <style jsx global>{`
+.maintenance-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.maintenance-page .maintenance-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.maintenance-page .maintenance-hero p { font-size:14px; line-height:1.6; color:#64748b; }
+.maintenance-page .maintenance-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
+.maintenance-page .maintenance-stats span { font-size:12px; color:#64748b; font-weight:600; }
+.maintenance-page .maintenance-stats strong { font-size:24px; font-weight:750; color:#111827; }
+.maintenance-page .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
+.maintenance-page .panel-head h2, .maintenance-page .maintenance-toolbar h2 { font-size:19px; font-weight:750; color:#111827; }
+.maintenance-page .panel-head p, .maintenance-page .maintenance-toolbar p { font-size:13px; color:#64748b; }
+.maintenance-page .maintenance-form-grid label { font-size:14px; font-weight:650; color:#111827; }
+.maintenance-page .maintenance-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
+.maintenance-page .maintenance-form-grid > * { min-width:0; }
+.maintenance-page .maintenance-form-grid > :first-child { grid-column:1/-1; width:100%; }
+.maintenance-page .maintenance-form-grid label { display:flex; flex-direction:column; gap:8px; min-width:0; font-weight:600; }
+.maintenance-page .maintenance-form-grid input, .maintenance-page .maintenance-form-grid select, .maintenance-page .maintenance-form-grid textarea { width:100%; box-sizing:border-box; font-weight:500; }
+.maintenance-page .maintenance-form-grid .maintenance-asset-fields { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; min-width:0; }
+.maintenance-page .maintenance-form-grid .wide { grid-column:1/-1; }
+.maintenance-page .maintenance-form-grid textarea { width:100%; }
+.maintenance-page .table-wrap th:last-child, .maintenance-page .table-wrap td:last-child { width:300px; min-width:300px; }
+.maintenance-page .table-wrap td:last-child .table-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:7px; width:max-content; }
+.maintenance-page .table-wrap td:last-child .mini-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-width:55px; min-height:34px; padding:7px 10px; white-space:nowrap; font-size:12px; font-weight:600; }
+@media(max-width:700px) { .maintenance-page .maintenance-form-grid { grid-template-columns:minmax(0,1fr); } .maintenance-page .maintenance-form-grid > * { grid-column:1/-1 !important; } .maintenance-page .maintenance-form-grid .maintenance-asset-fields { grid-template-columns:minmax(0,1fr); } }
+
+.maintenance-page .maintenance-form-grid input, .maintenance-page .maintenance-form-grid select, .maintenance-page .maintenance-form-grid textarea, .maintenance-page .maintenance-toolbar input, .maintenance-page .maintenance-toolbar select { min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; padding:10px 12px; }
+.maintenance-page .maintenance-form-grid textarea { min-height:110px; resize:vertical; }
+.maintenance-page .table-wrap { width:100%; overflow-x:auto; }
+.maintenance-page .table-wrap table { width:100%; min-width:1100px; table-layout:fixed; }
+.maintenance-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
+.maintenance-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
+.maintenance-page .table-wrap td:last-child { overflow:visible; width:205px; }
+.maintenance-page .maintenance-modal { max-width:min(850px,95vw); border-radius:17px; }
+.maintenance-page .maintenance-detail-grid strong { overflow-wrap:anywhere; }
+.maintenance-page .btn { min-height:40px; border-radius:9px; font-weight:650; }
+.maintenance-page .btn.primary, .maintenance-page .maintenance-page-number.active { background:var(--ui-navy); color:#fff; }
+.maintenance-page button:focus-visible, .maintenance-page input:focus-visible, .maintenance-page select:focus-visible, .maintenance-page textarea:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:650px){ .maintenance-page .maintenance-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .maintenance-page .maintenance-toolbar { flex-direction:column; align-items:stretch; } }
+`}</style>
         <header className="maintenance-hero">
           <div>
             <div className="eyebrow">Maintenance workspace</div>
@@ -632,14 +670,7 @@ export default function MaintenanceCenter() {
                     disabled={saving}
                   />
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "1rem",
-                      gridColumn: "1 / -1",
-                    }}
-                  >
+                  <div className="maintenance-asset-fields">
                     <label>
                       Asset Category
                       <select

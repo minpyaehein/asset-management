@@ -332,6 +332,30 @@ export default function Dashboard() {
   return (
     <Master>
       <section className="content dashboard-content">
+          <style jsx global>{`
+.dashboard-content { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.dashboard-content .dashboard-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.dashboard-content .dashboard-hero p { color:#64748b; font-size:14px; line-height:1.6; }
+.dashboard-content .dashboard-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:16px 18px; border:1px solid var(--ui-border); border-radius:12px; background:#fff; }
+.dashboard-content .dashboard-toolbar input, .dashboard-content .dashboard-toolbar select { min-height:42px; border:1px solid #d1d5db; border-radius:9px; padding:0 12px; background:#fff; color:#111827; font-size:14px; }
+.dashboard-content .dashboard-stats article { border:1px solid var(--ui-border); border-radius:14px; background:#fff; padding:18px; }
+.dashboard-content .dashboard-stats article span { font-size:12px; color:#64748b; font-weight:600; }
+.dashboard-content .dashboard-stats article strong { font-size:26px; color:#111827; font-weight:750; }
+.dashboard-content .dashboard-stats article small { font-size:12px; color:#64748b; }
+.dashboard-content .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
+.dashboard-content .panel-head h2 { font-size:19px; font-weight:750; color:#111827; }
+.dashboard-content .panel-head p { font-size:13px; color:#64748b; }
+.dashboard-content .dashboard-quick-grid { gap:14px; }
+.dashboard-content .dashboard-quick-link { border:1px solid var(--ui-border); border-radius:12px; background:#fff; min-width:0; }
+.dashboard-content .dashboard-quick-link:hover { border-color:#9ab3e5; background:#f8fbff; }
+.dashboard-content .dashboard-quick-link strong { font-size:14px; font-weight:700; color:#111827; }
+.dashboard-content .dashboard-quick-link small { font-size:12px; color:#64748b; }
+.dashboard-content .dashboard-quick-icon { color:var(--ui-navy); }
+.dashboard-content .btn { min-height:40px; border-radius:9px; font-weight:650; }
+.dashboard-content .btn.primary { background:var(--ui-navy); color:#fff; }
+.dashboard-content button:focus-visible, .dashboard-content input:focus-visible, .dashboard-content select:focus-visible, .dashboard-content a:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:650px){ .dashboard-content .dashboard-toolbar input { flex:1 1 100%; min-width:0; } .dashboard-content .dashboard-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+`}</style>
         <header className="dashboard-hero">
           <div>
             <div className="eyebrow">Overview</div>

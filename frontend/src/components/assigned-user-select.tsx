@@ -75,6 +75,7 @@ export default function AssignedUserSelect({ value, onChange, disabled }: Props)
           width: "100%",
           height: "44px",
           padding: "0 12px",
+          fontWeight: 500,
           border: "1px solid #d1d5db",
           borderRadius: "8px",
           backgroundColor: "#ffffff",

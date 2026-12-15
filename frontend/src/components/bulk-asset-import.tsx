@@ -450,6 +450,30 @@ export default function BulkAssetImport() {
   return (
     <Master>
       <section className="content bulk-import-page">
+          <style jsx global>{`
+.bulk-import-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.bulk-import-page .bulk-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
+.bulk-import-page .bulk-hero p { font-size:14px; line-height:1.6; color:#64748b; }
+.bulk-import-page .panel { background:#fff; border:1px solid var(--ui-border); border-radius:14px; overflow:hidden; }
+.bulk-import-page .panel-head h2 { font-size:19px; font-weight:750; color:#111827; }
+.bulk-import-page .panel-head p { font-size:13px; color:#64748b; }
+.bulk-import-page .bulk-drop-zone { border:2px dashed #cbd5e1; border-radius:12px; background:#f8fafc; padding:28px 20px; color:#111827; }
+.bulk-import-page .bulk-drop-zone:hover, .bulk-import-page .bulk-drop-zone:focus-within { border-color:var(--ui-navy); background:#eff6ff; }
+.bulk-import-page .bulk-drop-zone strong { font-size:15px; font-weight:700; }
+.bulk-import-page .bulk-drop-zone span { font-size:13px; color:#64748b; }
+.bulk-import-page .bulk-import-summary article { border:1px solid var(--ui-border); border-radius:12px; padding:17px; background:#fff; }
+.bulk-import-page .bulk-import-summary span { font-size:12px; color:#64748b; }
+.bulk-import-page .bulk-import-summary strong { font-size:24px; font-weight:750; color:#111827; }
+.bulk-import-page .table-wrap { width:100%; overflow-x:auto; }
+.bulk-import-page .table-wrap table { min-width:850px; width:100%; table-layout:fixed; }
+.bulk-import-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
+.bulk-import-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
+.bulk-import-page .table-wrap td:last-child { white-space:normal; overflow-wrap:anywhere; }
+.bulk-import-page .btn { min-height:40px; border-radius:9px; font-weight:650; }
+.bulk-import-page .btn.primary, .bulk-import-page .bulk-page.active { background:var(--ui-navy); color:#fff; }
+.bulk-import-page button:focus-visible, .bulk-import-page input:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
+@media(max-width:650px){ .bulk-import-page .bulk-import-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+`}</style>
         <header className="bulk-hero">
           <div>
             <div className="eyebrow">Inventory workspace</div>
