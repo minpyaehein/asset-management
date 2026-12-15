@@ -1,3 +1,4 @@
+import { AssetStatus } from "../../assets/entities/asset.entity";
 import {
   Column,
   CreateDateColumn,
@@ -40,6 +41,9 @@ export class MaintenanceRecord {
 
   @Column({ type: "varchar", length: 50, nullable: true })
   status!: string | null;
+
+  @Column({ name: "previous_asset_status", type: "varchar", length: 30, nullable: true })
+  previousAssetStatus!: AssetStatus | null;
 
   @Column({ type: "numeric", precision: 14, scale: 2, nullable: true })
   cost!: string | null;

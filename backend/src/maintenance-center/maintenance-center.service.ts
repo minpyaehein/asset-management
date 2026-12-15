@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { EntityManager, Repository } from "typeorm";
 import { AccessScopeService } from "../access-control/access-scope.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { Asset, AssetStatus } from "../assets/entities/asset.entity";
@@ -80,14 +80,19 @@ export class MaintenanceCenterService {
       throw new BadRequestException("Maintenance cost cannot be negative.");
     }
 
-    await this.ensureAsset(dto.assetTag);
-
     const assignedUserId = await this.accessScope.activeAssignee(
       dto.assignedUserId ?? actorId,
     );
     const tabValue = dto.tab?.trim() || MaintenanceTab.MAINTENANCE;
 
     const saved = await this.repository.manager.transaction(async (manager) => {
+      const asset = await this.lockAsset(manager, dto.assetTag);
+      if ([AssetStatus.INACTIVE, AssetStatus.RETIRED].includes(asset.status)) {
+        throw new BadRequestException("Inactive or retired assets cannot be selected for maintenance.");
+      }
+      if (!["completed", "cancelled", "canceled"].includes((dto.status ?? "Scheduled").trim().toLowerCase())) {
+        await this.ensureNoOtherOpenMaintenance(manager, dto.assetTag);
+      }
       const created = await manager.save(
         MaintenanceRecord,
         manager.create(MaintenanceRecord, {
@@ -106,7 +111,9 @@ export class MaintenanceCenterService {
         }),
       );
       created.recordCode = `MNT-${String(created.id).padStart(6, "0")}`;
-      return manager.save(MaintenanceRecord, created);
+      const savedRecord = await manager.save(MaintenanceRecord, created);
+      await this.syncAssetStatus(manager, asset);
+      return savedRecord;
     });
 
     await this.auditLogs.create({
@@ -141,30 +148,29 @@ export class MaintenanceCenterService {
       throw new BadRequestException("Maintenance cost cannot be negative.");
     }
 
-    if (dto.assetTag !== undefined) {
-      await this.ensureAsset(dto.assetTag);
+    if (dto.assetTag !== undefined && dto.assetTag.trim().toLowerCase() !== existing.assetTag.trim().toLowerCase()) {
+      throw new BadRequestException("Asset Tag cannot be changed on an existing maintenance record. Create a new record for another asset.");
     }
+    const assignedUserId = dto.assignedUserId === undefined
+      ? undefined : await this.accessScope.activeAssignee(dto.assignedUserId);
+    await this.repository.manager.transaction(async manager => {
+      const asset = await this.lockAsset(manager, existing.assetTag);
+      const nextStatus = (dto.status === undefined ? existing.status : dto.status)?.trim().toLowerCase() ?? "scheduled";
+      if (existing.isActive && !["completed", "cancelled", "canceled"].includes(nextStatus)) {
+        await this.ensureNoOtherOpenMaintenance(manager, existing.assetTag, id);
+      }
+      await manager.getRepository(MaintenanceRecord).update(id, {
+        ...(assignedUserId !== undefined ? { assignedUserId } : {}),
 
-    const assignedUserId =
-      dto.assignedUserId === undefined
-        ? undefined
-        : await this.accessScope.activeAssignee(dto.assignedUserId);
-
-    await this.repository.update(id, {
-      ...(assignedUserId !== undefined ? { assignedUserId } : {}),
-      ...(dto.assetTag !== undefined ? { assetTag: dto.assetTag.trim() } : {}),
-      ...(dto.type !== undefined ? { type: dto.type.trim() } : {}),
-      ...(dto.date !== undefined ? { date: dto.date } : {}),
-      ...(dto.technician !== undefined
-        ? { technician: this.text(dto.technician) }
-        : {}),
-      ...(dto.status !== undefined ? { status: this.text(dto.status) } : {}),
-      ...(dto.cost !== undefined
-        ? { cost: dto.cost != null ? dto.cost.toFixed(2) : null }
-        : {}),
-      ...(dto.detail !== undefined ? { detail: this.text(dto.detail) } : {}),
+        ...(dto.type !== undefined ? { type: dto.type.trim() } : {}),
+        ...(dto.date !== undefined ? { date: dto.date } : {}),
+        ...(dto.technician !== undefined ? { technician: this.text(dto.technician) } : {}),
+        ...(dto.status !== undefined ? { status: this.text(dto.status) } : {}),
+        ...(dto.cost !== undefined ? { cost: dto.cost != null ? dto.cost.toFixed(2) : null } : {}),
+        ...(dto.detail !== undefined ? { detail: this.text(dto.detail) } : {}),
+      });
+      await this.syncAssetStatus(manager, asset);
     });
-
     const updated = await this.findOne(id, actorId);
 
     await this.auditLogs.create({
@@ -195,8 +201,16 @@ export class MaintenanceCenterService {
 
     const record = await this.findOne(id, actorId);
     const previous = record.isActive;
-    record.isActive = isActive;
-    const updated = await this.repository.save(record);
+    const updated = await this.repository.manager.transaction(async manager => {
+      const asset = await this.lockAsset(manager, record.assetTag);
+      if (isActive && this.isOpen({ ...record, isActive: true })) {
+        await this.ensureNoOtherOpenMaintenance(manager, record.assetTag, id);
+      }
+      record.isActive = isActive;
+      const saved = await manager.save(MaintenanceRecord, record);
+      await this.syncAssetStatus(manager, asset);
+      return saved;
+    });
 
     await this.auditLogs.create({
       userId: actorId,
@@ -213,17 +227,72 @@ export class MaintenanceCenterService {
     return updated;
   }
 
-  private async ensureAsset(assetTag: string) {
-    const asset = await this.assetsRepository
-      .createQueryBuilder("asset")
-      .where("LOWER(asset.assetTag) = LOWER(:assetTag)", {
-        assetTag: assetTag.trim(),
-      })
-      .getOne();
+  private isOpen(record: MaintenanceRecord): boolean {
+    if (!record.isActive) return false;
+    const status = (record.status ?? "").trim().toLowerCase();
+    return !["completed", "complete", "cancelled", "canceled"].includes(status);
+  }
 
+  private async lockAsset(manager: EntityManager, assetTag: string): Promise<Asset> {
+    const asset = await manager.getRepository(Asset).createQueryBuilder("asset")
+      .where("LOWER(asset.assetTag) = LOWER(:tag)", { tag: assetTag.trim() })
+      .setLock("pessimistic_write").getOne();
     if (!asset) throw new NotFoundException("Selected asset was not found.");
-    if ([AssetStatus.INACTIVE, AssetStatus.RETIRED].includes(asset.status)) {
-      throw new BadRequestException("Inactive or retired assets cannot be selected for maintenance.");
+    return asset;
+  }
+
+  /** Synchronizes one asset after a maintenance change, within the same transaction. */
+  private async syncAssetStatus(manager: EntityManager, asset: Asset): Promise<void> {
+    const repo = manager.getRepository(MaintenanceRecord);
+    const records = await repo.createQueryBuilder("record")
+      .where("LOWER(record.assetTag) = LOWER(:tag)", { tag: asset.assetTag })
+      .orderBy("record.id", "ASC").getMany();
+    const open = records.filter(record => this.isOpen(record));
+    if (open.length) {
+      if ([AssetStatus.INACTIVE, AssetStatus.RETIRED].includes(asset.status)) {
+        throw new BadRequestException("Inactive or retired assets cannot enter maintenance.");
+      }
+      if (asset.status !== AssetStatus.MAINTENANCE) {
+        // The first open record remembers the original status for the entire open period.
+        const first = open[0];
+        first.previousAssetStatus = asset.status;
+        await repo.save(first);
+        asset.status = AssetStatus.MAINTENANCE;
+        await manager.save(Asset, asset);
+      }
+      return;
+    }
+    if (asset.status !== AssetStatus.MAINTENANCE) return;
+    const original = records.find(record => record.previousAssetStatus != null)?.previousAssetStatus;
+    if (!original || original === AssetStatus.MAINTENANCE) {
+      // Existing legacy maintenance records may not have a recorded prior status.
+      throw new ConflictException("Previous asset status is unknown. Restore the asset status manually.");
+    }
+    asset.status = original;
+    await manager.save(Asset, asset);
+    // Clear the old marker after restoration so future cycles capture a fresh status.
+    await repo.createQueryBuilder().update().set({ previousAssetStatus: null })
+      .where("LOWER(asset_tag) = LOWER(:tag)", { tag: asset.assetTag }).execute();
+  }
+
+  /** One unfinished active maintenance record per asset, regardless of user scope. */
+  private async ensureNoOtherOpenMaintenance(
+    manager: EntityManager,
+    assetTag: string,
+    excludedId?: number,
+  ): Promise<void> {
+    const records = await manager.getRepository(MaintenanceRecord)
+      .createQueryBuilder("record")
+      .where("LOWER(TRIM(record.assetTag)) = LOWER(:assetTag)", { assetTag: assetTag.trim() })
+      .andWhere("record.isActive = :active", { active: true })
+      .andWhere("LOWER(TRIM(COALESCE(record.status, ''))) NOT IN (:...closed)", {
+        closed: ["completed", "cancelled", "canceled"],
+      })
+      .getMany();
+    if (records.some(record => record.id !== excludedId)) {
+      throw new ConflictException(
+        "This asset already has an open maintenance record. Complete or cancel it before creating another.",
+      );
     }
   }
 

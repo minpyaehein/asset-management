@@ -49,11 +49,6 @@ type Allocation = {
   returnNotes: string | null;
   createdByUserId: number | null;
 };
-type AccessResponse = {
-  userId: number;
-  roleName: string;
-  permission: Permission;
-};
 type FormState = {
   assetId: string;
   employeeId: string;
@@ -69,14 +64,6 @@ const emptyForm = (): FormState => ({
   assignedUserId: "",
   notes: "",
 });
-function getSessionUserId() {
-  const value = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      "0",
-  );
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
 
 export default function CheckinCheckout() {
   const [userId, setUserId] = useState<number | null>(null);
@@ -95,10 +82,11 @@ export default function CheckinCheckout() {
   const [checkingInId, setCheckingInId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const canView = permission?.canView === true,
-    canCheckOut = permission?.canAdd === true,
-    canCheckIn = permission?.canEdit === true,
-    canExport = permission?.canExport === true;
+
+  const canView = permission?.canView === true;
+  const canCheckOut = permission?.canAdd === true;
+  const canCheckIn = permission?.canEdit === true;
+  const canExport = permission?.canExport === true;
 
   const requestHeaders = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
@@ -116,7 +104,9 @@ export default function CheckinCheckout() {
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
-      if (!token) throw new Error("Your login session has expired. Sign in again.");
+      if (!token) {
+        throw new Error("Your login session has expired. Sign in again.");
+      }
       const jwtHeaders = {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
@@ -131,22 +121,26 @@ export default function CheckinCheckout() {
         window.location.href = "/asset-management-system/login";
         return;
       }
-      if (!userResponse.ok)
+      if (!userResponse.ok) {
         throw new Error(userBody?.message ?? "Unable to load current user.");
+      }
       const user = userBody as UserResponse;
-      if (user.status !== "Active")
+      if (user.status !== "Active") {
         throw new Error("Your user account is inactive.");
+      }
       const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
         headers: jwtHeaders,
         cache: "no-store",
       });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok)
+      if (!roleResponse.ok) {
         throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      }
       const role = roleBody as RoleResponse;
-      if (!role.isActive) throw new Error("Your assigned role is inactive.");
+      if (!role.isActive) {
+        throw new Error("Your assigned role is inactive.");
+      }
       setUserId(user.id);
-
       setPermission(
         role.permissions.find((item) => item.module === "Check-in / Check-out") ??
           null,
@@ -189,18 +183,21 @@ export default function CheckinCheckout() {
         assetsResponse.json().catch(() => null),
         employeesResponse.json().catch(() => null),
       ]);
-      if (!recordsResponse.ok)
+      if (!recordsResponse.ok) {
         throw new Error(
           recordsBody?.message ?? "Unable to load allocation history.",
         );
-      if (!assetsResponse.ok)
+      }
+      if (!assetsResponse.ok) {
         throw new Error(
           assetsBody?.message ?? "Unable to load available assets.",
         );
-      if (!employeesResponse.ok)
+      }
+      if (!employeesResponse.ok) {
         throw new Error(
           employeesBody?.message ?? "Unable to load active employees.",
         );
+      }
       const records = Array.isArray(recordsBody)
         ? (recordsBody as Allocation[])
         : [];
@@ -222,6 +219,7 @@ export default function CheckinCheckout() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
   }, [loadAccess]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void loadData();
@@ -237,8 +235,14 @@ export default function CheckinCheckout() {
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
-    if (!selectedCategory || selectedCategory.trim().toLowerCase() === "all") return assets;
-    return assets.filter((asset) => asset.category?.trim().toLowerCase() === selectedCategory.trim().toLowerCase());
+    if (!selectedCategory || selectedCategory.trim().toLowerCase() === "all") {
+      return assets;
+    }
+    return assets.filter(
+      (asset) =>
+        asset.category?.trim().toLowerCase() ===
+        selectedCategory.trim().toLowerCase(),
+    );
   }, [assets, selectedCategory]);
 
   const filteredRows = useMemo(() => {
@@ -261,8 +265,10 @@ export default function CheckinCheckout() {
       return matchesText && matchesStatus;
     });
   }, [filter, rows, search]);
+
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setCurrentPage(1), [search, filter]);
+
   const checkedOutCount = rows.filter((row) => !row.returnedAt).length;
   const returnedCount = rows.length - checkedOutCount;
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
@@ -277,10 +283,12 @@ export default function CheckinCheckout() {
 
   async function checkOut(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canCheckOut)
+    if (!canCheckOut) {
       return setError("Your role does not have Check Out permission.");
-    if (!form.assetId || !form.employeeId)
+    }
+    if (!form.assetId || !form.employeeId) {
       return setError("Asset and employee are required.");
+    }
     setSaving(true);
     setError("");
     setSuccess("");
@@ -298,12 +306,13 @@ export default function CheckinCheckout() {
         }),
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok)
+      if (!response.ok) {
         throw new Error(
           Array.isArray(body?.message)
             ? body.message.join(", ")
             : (body?.message ?? "Unable to check out the asset."),
         );
+      }
       setForm(emptyForm());
       setSelectedCategory("");
       setSuccess("Asset checked out successfully.");
@@ -320,8 +329,9 @@ export default function CheckinCheckout() {
   }
 
   async function checkIn(row: Allocation) {
-    if (!canCheckIn)
+    if (!canCheckIn) {
       return setError("Your role does not have Check In permission.");
+    }
     const notes = window.prompt("Return notes (optional):", "");
     if (notes === null) return;
     if (!window.confirm(`Check in asset "${row.assetTag}"?`)) return;
@@ -338,8 +348,9 @@ export default function CheckinCheckout() {
         },
       );
       const body = await response.json().catch(() => null);
-      if (!response.ok)
+      if (!response.ok) {
         throw new Error(body?.message ?? "Unable to check in the asset.");
+      }
       setSuccess("Asset checked in successfully.");
       await loadData();
     } catch (value) {
@@ -393,7 +404,7 @@ export default function CheckinCheckout() {
     URL.revokeObjectURL(url);
   }
 
-  if (accessLoading)
+  if (accessLoading) {
     return (
       <main className="session-loading">
         <div className="session-loading-card">
@@ -402,7 +413,9 @@ export default function CheckinCheckout() {
         </div>
       </main>
     );
-  if (!canView)
+  }
+
+  if (!canView) {
     return (
       <Master>
         <section className="content">
@@ -417,11 +430,12 @@ export default function CheckinCheckout() {
         </section>
       </Master>
     );
+  }
 
   return (
     <Master>
       <section className="content allocation-page">
-          <style jsx global>{`
+        <style jsx global>{`
 .allocation-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
 .allocation-page .allocation-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
 .allocation-page .allocation-hero p { font-size:14px; line-height:1.6; color:#64748b; }
@@ -439,7 +453,10 @@ export default function CheckinCheckout() {
 .allocation-page .table-wrap table { width:100%; min-width:950px; table-layout:fixed; }
 .allocation-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
 .allocation-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
-.allocation-page .table-wrap td:last-child { overflow:visible; white-space:normal; width:130px; }
+.allocation-page .table-wrap th:last-child,
+.allocation-page .table-wrap td:last-child { width:140px; text-align:right; }
+.allocation-page .table-wrap td:last-child { overflow:visible; white-space:nowrap; }
+.allocation-page .table-wrap td:last-child .mini-btn { white-space:nowrap; }
 .allocation-page .allocation-status { font-size:11px; font-weight:750; white-space:nowrap; }
 .allocation-page button:focus-visible, .allocation-page input:focus-visible, .allocation-page select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
 @media(max-width:650px){ .allocation-page .allocation-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .allocation-page .allocation-toolbar { flex-direction:column; align-items:stretch; } }
@@ -454,7 +471,7 @@ export default function CheckinCheckout() {
             </p>
           </div>
           {canExport && (
-            <button className="btn" onClick={exportCsv}>
+            <button type="button" className="btn" onClick={exportCsv}>
               Export CSV
             </button>
           )}
@@ -484,7 +501,8 @@ export default function CheckinCheckout() {
             <div className="panel-head">
               <h2>Check Out Hardware</h2>
               <p>
-                Select All categories to view every eligible asset, or choose a category to filter the list.
+                Select All categories to view every eligible asset, or choose a
+                category to filter the list.
               </p>
             </div>
             <div className="panel-body">
@@ -539,7 +557,7 @@ export default function CheckinCheckout() {
                           {asset.assetTag} ·{" "}
                           {[asset.brand, asset.model]
                             .filter(Boolean)
-                            .join(" . ") || "Asset"}
+                            .join(" · ") || "Asset"}
                         </option>
                       ))}
                     </select>
@@ -582,11 +600,10 @@ export default function CheckinCheckout() {
                 </div>
                 <div className="form-footer">
                   <button
+                    type="submit"
                     className="btn primary"
                     disabled={
-                      saving ||
-                      !filteredAssets.length ||
-                      !employees.length
+                      saving || !filteredAssets.length || !employees.length
                     }
                   >
                     {saving ? "Checking out..." : "Check Out Asset"}
@@ -679,8 +696,9 @@ export default function CheckinCheckout() {
                         </span>
                       </td>
                       <td>
-                        {!row.returnedAt && canCheckIn && (
+                        {!row.returnedAt && canCheckIn ? (
                           <button
+                            type="button"
                             className="mini-btn"
                             disabled={checkingInId === row.id}
                             onClick={() => void checkIn(row)}
@@ -689,6 +707,8 @@ export default function CheckinCheckout() {
                               ? "Checking in..."
                               : "Check In"}
                           </button>
+                        ) : (
+                          "—"
                         )}
                       </td>
                     </tr>
@@ -706,6 +726,7 @@ export default function CheckinCheckout() {
               </p>
               <div>
                 <button
+                  type="button"
                   className="btn"
                   disabled={safePage === 1}
                   onClick={() => setCurrentPage(safePage - 1)}
@@ -717,6 +738,7 @@ export default function CheckinCheckout() {
                   (_, index) => index + 1,
                 ).map((page) => (
                   <button
+                    type="button"
                     className={
                       page === safePage ? "page-number active" : "page-number"
                     }
@@ -727,6 +749,7 @@ export default function CheckinCheckout() {
                   </button>
                 ))}
                 <button
+                  type="button"
                   className="btn"
                   disabled={safePage === totalPages}
                   onClick={() => setCurrentPage(safePage + 1)}

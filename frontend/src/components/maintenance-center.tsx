@@ -78,6 +78,13 @@ const makeForm = (): FormState => ({
   detail: "",
 });
 
+function maintenanceStatusClass(value: string | null | undefined): string {
+  const v = (value ?? "").trim().toLowerCase();
+  return v === "in progress" ? "in-progress" : ["scheduled", "completed", "cancelled"].includes(v) ? v : "unknown";
+}
+function isOpenMaintenance(row: Row): boolean {
+  return row.isActive && !["completed", "cancelled", "canceled"].includes((row.status ?? "").trim().toLowerCase());
+}
 function normalizeCategory(category?: string | null) {
   return category?.trim() || "";
 }
@@ -350,6 +357,11 @@ export default function MaintenanceCenter() {
       return;
     }
 
+    if (!["completed", "cancelled", "canceled"].includes(form.status.trim().toLowerCase()) &&
+        rows.some(row => row.id !== editingId && row.assetTag.trim().toLowerCase() === form.assetTag.trim().toLowerCase() && isOpenMaintenance(row))) {
+      setError("This asset already has an open maintenance record. Complete or cancel it first.");
+      return;
+    }
     setSaving(true);
     setError("");
     setSuccess("");
@@ -512,6 +524,12 @@ export default function MaintenanceCenter() {
       <section className="content maintenance-page">
           <style jsx global>{`
 .maintenance-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
+.maintenance-page .maintenance-status-badge { display:inline-flex; padding:5px 10px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+.maintenance-page .maintenance-status-badge.scheduled { background:#dbeafe; color:#1d4ed8; }
+.maintenance-page .maintenance-status-badge.in-progress { background:#fef3c7; color:#92400e; }
+.maintenance-page .maintenance-status-badge.completed { background:#dcfce7; color:#166534; }
+.maintenance-page .maintenance-status-badge.cancelled { background:#fee2e2; color:#991b1b; }
+.maintenance-page .maintenance-status-badge.unknown { background:#f1f5f9; color:#475569; }
 .maintenance-page .maintenance-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
 .maintenance-page .maintenance-hero p { font-size:14px; line-height:1.6; color:#64748b; }
 .maintenance-page .maintenance-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
@@ -612,7 +630,7 @@ export default function MaintenanceCenter() {
                 ].map(([label, value]) => (
                   <div key={label}>
                     <span>{label}</span>
-                    <strong>{value}</strong>
+                    <strong>{label === "Status" ? <span className={`maintenance-status-badge ${maintenanceStatusClass(viewing.status)}`}>{value}</span> : value}</strong>
                   </div>
                 ))}
                 <div className="wide">
@@ -915,7 +933,7 @@ export default function MaintenanceCenter() {
                           <td>{row.type}</td>
                           <td>{row.date}</td>
                           <td>{row.technician || "-"}</td>
-                          <td>{row.status || "-"}</td>
+                          <td><span className={`maintenance-status-badge ${maintenanceStatusClass(row.status)}`}>{row.status || "Unknown"}</span></td>
                           <td>{row.detail || "-"}</td>
                           <td>
                             <div className="table-actions">
