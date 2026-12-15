@@ -539,7 +539,7 @@ export default function CheckinCheckout() {
                           {asset.assetTag} ·{" "}
                           {[asset.brand, asset.model]
                             .filter(Boolean)
-                            .join(" ") || "Asset"}
+                            .join(" . ") || "Asset"}
                         </option>
                       ))}
                     </select>

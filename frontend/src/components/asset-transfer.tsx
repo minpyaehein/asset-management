@@ -637,14 +637,20 @@ export default function AssetTransfer() {
                         required
                       >
                         <option value="">Select an asset</option>
-                        {filteredAssets.map((asset) => (
-                          <option key={asset.id} value={asset.assetTag}>
-                            {asset.assetTag} | {asset.category || "Uncategorized"}
-                            {asset.brand ? ` | ${asset.brand}` : ""}
-                            {asset.model ? ` ${asset.model}` : ""} |{" "}
-                            {asset.status}
-                          </option>
-                        ))}
+                        {filteredAssets.map((asset) => {
+                          const brandAndModel = [asset.brand, asset.model]
+                            .map((value) => value?.trim())
+                            .filter(Boolean)
+                            .join(" · ");
+                          const label = [asset.assetTag, brandAndModel]
+                            .filter(Boolean)
+                            .join(" · ");
+                          return (
+                            <option key={asset.id} value={asset.assetTag}>
+                              {label || asset.assetTag}
+                            </option>
+                          );
+                        })}
                       </select>
                     </label>
                   </div>

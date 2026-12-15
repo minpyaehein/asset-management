@@ -42,6 +42,7 @@ type AssetResponse = {
   id: number;
   assetTag: string;
   category?: string | null;
+  brand?: string | null;
   name?: string | null;
   assetName?: string | null;
   product?: string | null;
@@ -963,19 +964,21 @@ export default function SoftwareManagement() {
                                     : "Select asset tag"}
                               </option>
                               {filteredAssets.map((asset) => {
+                                const brandAndModel = [asset.brand, asset.model]
+                                  .map((value) => value?.trim())
+                                  .filter(Boolean)
+                                  .join(" · ");
                                 const description =
+                                  brandAndModel ||
                                   asset.assetName?.trim() ||
                                   asset.name?.trim() ||
                                   asset.product?.trim() ||
-                                  asset.model?.trim() ||
                                   "";
                                 return (
                                   <option key={asset.id} value={asset.assetTag}>
-                                    {asset.assetTag}
-                                    {asset.category
-                                      ? ` · ${asset.category}`
-                                      : ""}
-                                    {description ? ` - ${description}` : ""}
+                                    {[asset.assetTag, description]
+                                      .filter(Boolean)
+                                      .join(" · ")}
                                   </option>
                                 );
                               })}

@@ -40,6 +40,8 @@ type AssetOption = {
   id: number;
   assetTag: string;
   category?: string | null;
+  brand?: string | null;
+  model?: string | null;
   status: string;
 };
 
@@ -773,12 +775,20 @@ export default function Acknowledgement() {
                         }
                       >
                         <option value="">Select asset</option>
-                        {filteredAssets.map((asset) => (
-                          <option key={asset.id} value={asset.assetTag}>
-                            {asset.assetTag}
-                            {asset.category ? ` | ${asset.category}` : ""}
-                          </option>
-                        ))}
+                        {filteredAssets.map((asset) => {
+                          const brandAndModel = [asset.brand, asset.model]
+                            .map((value) => value?.trim())
+                            .filter(Boolean)
+                            .join(" · ");
+                          const label = [asset.assetTag, brandAndModel]
+                            .filter(Boolean)
+                            .join(" · ");
+                          return (
+                            <option key={asset.id} value={asset.assetTag}>
+                              {label || asset.assetTag}
+                            </option>
+                          );
+                        })}
                       </select>
                     </label>
                   </div>
