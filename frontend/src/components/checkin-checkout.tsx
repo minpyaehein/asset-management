@@ -55,6 +55,9 @@ type FormState = {
   assignedUserId: string;
   notes: string;
 };
+type CheckInFormState = {
+  notes: string;
+};
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
@@ -62,6 +65,9 @@ const emptyForm = (): FormState => ({
   assetId: "",
   employeeId: "",
   assignedUserId: "",
+  notes: "",
+});
+const emptyCheckInForm = (): CheckInFormState => ({
   notes: "",
 });
 
@@ -73,6 +79,10 @@ export default function CheckinCheckout() {
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("");
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [formOpen, setFormOpen] = useState(false);
+  const [checkingInRow, setCheckingInRow] = useState<Allocation | null>(null);
+  const [checkInForm, setCheckInForm] =
+    useState<CheckInFormState>(emptyCheckInForm);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -204,6 +214,9 @@ export default function CheckinCheckout() {
       setRows(records);
       setAssets(Array.isArray(assetsBody) ? assetsBody : []);
       setEmployees(Array.isArray(employeesBody) ? employeesBody : []);
+      setCurrentPage((page) =>
+        Math.min(page, Math.max(1, Math.ceil(records.length / PAGE_SIZE))),
+      );
     } catch (value) {
       setError(
         value instanceof Error
@@ -235,13 +248,19 @@ export default function CheckinCheckout() {
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
-    if (!selectedCategory || selectedCategory.trim().toLowerCase() === "all") {
-      return assets;
-    }
-    return assets.filter(
-      (asset) =>
-        asset.category?.trim().toLowerCase() ===
-        selectedCategory.trim().toLowerCase(),
+    const list =
+      !selectedCategory || selectedCategory.trim().toLowerCase() === "all"
+        ? assets
+        : assets.filter(
+            (asset) =>
+              asset.category?.trim().toLowerCase() ===
+              selectedCategory.trim().toLowerCase(),
+          );
+    return [...list].sort((a, b) =>
+      a.assetTag.localeCompare(b.assetTag, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
     );
   }, [assets, selectedCategory]);
 
@@ -275,6 +294,51 @@ export default function CheckinCheckout() {
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = filteredRows.slice(pageStart, pageStart + PAGE_SIZE);
+  const firstVisibleRecord = filteredRows.length ? pageStart + 1 : 0;
+  const lastVisibleRecord = Math.min(
+    pageStart + PAGE_SIZE,
+    filteredRows.length,
+  );
+  const isEditorOpen =
+    (canCheckOut && formOpen) || (canCheckIn && !!checkingInRow);
+
+  function openCheckoutForm() {
+    if (!canCheckOut) {
+      return setError("Your role does not have Check Out permission.");
+    }
+    setCheckingInRow(null);
+    setCheckInForm(emptyCheckInForm());
+    setForm(emptyForm());
+    setSelectedCategory("");
+    setFormOpen(true);
+    setError("");
+    setSuccess("");
+  }
+
+  function closeCheckoutForm() {
+    setForm(emptyForm());
+    setSelectedCategory("");
+    setFormOpen(false);
+  }
+
+  function openCheckInForm(row: Allocation) {
+    if (!canCheckIn) {
+      return setError("Your role does not have Check In permission.");
+    }
+    setFormOpen(false);
+    setForm(emptyForm());
+    setSelectedCategory("");
+    setCheckingInRow(row);
+    setCheckInForm({ notes: row.returnNotes ?? "" });
+    setError("");
+    setSuccess("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function closeCheckInForm() {
+    setCheckingInRow(null);
+    setCheckInForm(emptyCheckInForm());
+  }
 
   function handleCategoryChange(nextCategory: string) {
     setSelectedCategory(nextCategory);
@@ -313,8 +377,7 @@ export default function CheckinCheckout() {
             : (body?.message ?? "Unable to check out the asset."),
         );
       }
-      setForm(emptyForm());
-      setSelectedCategory("");
+      closeCheckoutForm();
       setSuccess("Asset checked out successfully.");
       await loadData();
     } catch (value) {
@@ -328,29 +391,29 @@ export default function CheckinCheckout() {
     }
   }
 
-  async function checkIn(row: Allocation) {
+  async function submitCheckIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!checkingInRow) return;
     if (!canCheckIn) {
       return setError("Your role does not have Check In permission.");
     }
-    const notes = window.prompt("Return notes (optional):", "");
-    if (notes === null) return;
-    if (!window.confirm(`Check in asset "${row.assetTag}"?`)) return;
-    setCheckingInId(row.id);
+    setCheckingInId(checkingInRow.id);
     setError("");
     setSuccess("");
     try {
       const response = await fetch(
-        `${API_URL}/checkin-checkout/${row.id}/checkin`,
+        `${API_URL}/checkin-checkout/${checkingInRow.id}/checkin`,
         {
           method: "PATCH",
           headers: requestHeaders(true),
-          body: JSON.stringify({ notes: notes.trim() || null }),
+          body: JSON.stringify({ notes: checkInForm.notes.trim() || null }),
         },
       );
       const body = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(body?.message ?? "Unable to check in the asset.");
       }
+      closeCheckInForm();
       setSuccess("Asset checked in successfully.");
       await loadData();
     } catch (value) {
@@ -365,6 +428,10 @@ export default function CheckinCheckout() {
   }
 
   function exportCsv() {
+    if (!canExport) {
+      setError("Your role does not have Export permission.");
+      return;
+    }
     const lines = [
       [
         "Asset Tag",
@@ -434,34 +501,8 @@ export default function CheckinCheckout() {
 
   return (
     <Master>
-      <section className="content allocation-page">
-        <style jsx global>{`
-.allocation-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
-.allocation-page .allocation-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
-.allocation-page .allocation-hero p { font-size:14px; line-height:1.6; color:#64748b; }
-.allocation-page .allocation-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
-.allocation-page .allocation-stats span { font-size:12px; color:#64748b; }
-.allocation-page .allocation-stats strong { font-size:24px; font-weight:750; color:#111827; }
-.allocation-page .panel { background:#fff; border:1px solid var(--ui-border); border-radius:14px; overflow:hidden; }
-.allocation-page .panel-head h2, .allocation-page .allocation-toolbar h2 { font-size:19px; font-weight:750; color:#111827; }
-.allocation-page .panel-head p, .allocation-page .allocation-toolbar p { font-size:13px; color:#64748b; }
-.allocation-page .allocation-form-grid label { font-size:14px; font-weight:600; color:#111827; }
-.allocation-page .allocation-form-grid input, .allocation-page .allocation-form-grid select, .allocation-page .allocation-toolbar input, .allocation-page .allocation-toolbar select { min-height:44px; border:1px solid #d1d5db; border-radius:8px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
-.allocation-page .btn { min-height:40px; border-radius:9px; font-weight:650; }
-.allocation-page .btn.primary, .allocation-page .page-number.active { background:var(--ui-navy); color:#fff; }
-.allocation-page .table-wrap { width:100%; overflow-x:auto; }
-.allocation-page .table-wrap table { width:100%; min-width:950px; table-layout:fixed; }
-.allocation-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
-.allocation-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
-.allocation-page .table-wrap th:last-child,
-.allocation-page .table-wrap td:last-child { width:140px; text-align:right; }
-.allocation-page .table-wrap td:last-child { overflow:visible; white-space:nowrap; }
-.allocation-page .table-wrap td:last-child .mini-btn { white-space:nowrap; }
-.allocation-page .allocation-status { font-size:11px; font-weight:750; white-space:nowrap; }
-.allocation-page button:focus-visible, .allocation-page input:focus-visible, .allocation-page select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
-@media(max-width:650px){ .allocation-page .allocation-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .allocation-page .allocation-toolbar { flex-direction:column; align-items:stretch; } }
-`}</style>
-        <header className="allocation-hero">
+      <section className="content allocation-page employees-page">
+        <header className="allocation-hero employee-hero">
           <div>
             <div className="eyebrow">Asset allocation</div>
             <h1>Check-in / Check-out</h1>
@@ -470,15 +511,36 @@ export default function CheckinCheckout() {
               history.
             </p>
           </div>
-          {canExport && (
-            <button type="button" className="btn" onClick={exportCsv}>
-              Export CSV
-            </button>
-          )}
+          <div className="button-row">
+            {canExport && (
+              <button type="button" className="btn" onClick={exportCsv}>
+                Export CSV
+              </button>
+            )}
+            {canCheckOut && !isEditorOpen && (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={openCheckoutForm}
+              >
+                Check Out Asset
+              </button>
+            )}
+          </div>
         </header>
-        {error && <div className="allocation-message error">{error}</div>}
-        {success && <div className="allocation-message success">{success}</div>}
-        <div className="allocation-stats">
+
+        {error && (
+          <div className="allocation-message employee-message error">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="allocation-message employee-message success">
+            {success}
+          </div>
+        )}
+
+        <div className="allocation-stats employee-stats">
           <article>
             <span>Total Records</span>
             <strong>{rows.length}</strong>
@@ -496,18 +558,105 @@ export default function CheckinCheckout() {
             <strong>{assets.length}</strong>
           </article>
         </div>
-        {canCheckOut && (
-          <section className="panel">
-            <div className="panel-head">
-              <h2>Check Out Hardware</h2>
-              <p>
-                Select All categories to view every eligible asset, or choose a
-                category to filter the list.
-              </p>
+
+        {canCheckIn && checkingInRow ? (
+          <section className="panel employee-editor">
+            <div className="panel-head employee-heading">
+              <div>
+                <h2>Check In Asset</h2>
+                <p>
+                  Record return details for {checkingInRow.assetTag} assigned to{" "}
+                  {checkingInRow.employeeStaffCode} ·{" "}
+                  {checkingInRow.employeeName}.
+                </p>
+              </div>
+              <button
+                className="employee-close"
+                type="button"
+                onClick={closeCheckInForm}
+                disabled={checkingInId === checkingInRow.id}
+              >
+                x
+              </button>
+            </div>
+            <div className="panel-body">
+              <form onSubmit={submitCheckIn}>
+                <div className="allocation-form-grid employee-form-grid">
+                  <div className="employee-field">
+                    <label htmlFor="checkin-asset">Asset Tag</label>
+                    <input
+                      id="checkin-asset"
+                      type="text"
+                      value={checkingInRow.assetTag}
+                      readOnly
+                    />
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="checkin-employee">Employee</label>
+                    <input
+                      id="checkin-employee"
+                      type="text"
+                      value={`${checkingInRow.employeeStaffCode} · ${checkingInRow.employeeName}`}
+                      readOnly
+                    />
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="checkin-notes">Return Notes</label>
+                    <input
+                      id="checkin-notes"
+                      type="text"
+                      value={checkInForm.notes}
+                      maxLength={500}
+                      disabled={checkingInId === checkingInRow.id}
+                      onChange={(event) =>
+                        setCheckInForm({ notes: event.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="form-footer">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={closeCheckInForm}
+                    disabled={checkingInId === checkingInRow.id}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn primary"
+                    disabled={checkingInId === checkingInRow.id}
+                  >
+                    {checkingInId === checkingInRow.id
+                      ? "Checking in..."
+                      : "Confirm Check In"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </section>
+        ) : canCheckOut && formOpen ? (
+          <section className="panel employee-editor">
+            <div className="panel-head employee-heading">
+              <div>
+                <h2>Check Out Hardware</h2>
+                <p>
+                  Select All categories to view every eligible asset, or choose a
+                  category to filter the list.
+                </p>
+              </div>
+              <button
+                className="employee-close"
+                type="button"
+                onClick={closeCheckoutForm}
+              >
+                x
+              </button>
             </div>
             <div className="panel-body">
               <form onSubmit={checkOut}>
-                <div className="allocation-form-grid">
+                <div className="allocation-form-grid employee-form-grid">
                   <AssignedUserSelect
                     value={form.assignedUserId}
                     onChange={(assignedUserId) =>
@@ -515,9 +664,10 @@ export default function CheckinCheckout() {
                     }
                     disabled={saving}
                   />
-                  <label>
-                    Category
+                  <div className="employee-field">
+                    <label htmlFor="checkout-category">Category</label>
                     <select
+                      id="checkout-category"
                       value={selectedCategory}
                       onChange={(event) =>
                         handleCategoryChange(event.target.value)
@@ -531,10 +681,11 @@ export default function CheckinCheckout() {
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label>
-                    Asset
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="checkout-asset">Asset</label>
                     <select
+                      id="checkout-asset"
                       value={form.assetId}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -561,10 +712,11 @@ export default function CheckinCheckout() {
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label>
-                    Employee
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="checkout-employee">Employee</label>
                     <select
+                      id="checkout-employee"
                       value={form.employeeId}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -582,10 +734,11 @@ export default function CheckinCheckout() {
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label>
-                    Notes
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="checkout-notes">Notes</label>
                     <input
+                      id="checkout-notes"
                       value={form.notes}
                       maxLength={500}
                       disabled={saving}
@@ -596,9 +749,17 @@ export default function CheckinCheckout() {
                         }))
                       }
                     />
-                  </label>
+                  </div>
                 </div>
                 <div className="form-footer">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={closeCheckoutForm}
+                    disabled={saving}
+                  >
+                    Cancel
+                  </button>
                   <button
                     type="submit"
                     className="btn primary"
@@ -612,154 +773,165 @@ export default function CheckinCheckout() {
               </form>
             </div>
           </section>
-        )}
-        <section className="panel">
-          <div className="allocation-toolbar">
-            <div>
-              <h2>Allocation History</h2>
-              <p>{filteredRows.length} matching records</p>
+        ) : (
+          <section className="panel">
+            <div className="allocation-toolbar employee-toolbar">
+              <div>
+                <h2>Allocation History</h2>
+                <p>{filteredRows.length} matching records</p>
+              </div>
+              <div className="employee-filter-tools">
+                <input
+                  aria-label="Search allocations"
+                  placeholder="Search asset, employee, or notes"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                <select
+                  aria-label="Filter by status"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                >
+                  <option value="">All statuses</option>
+                  <option value="out">Checked Out</option>
+                  <option value="in">Returned</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <input
-                placeholder="Search asset, employee, or notes"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <select
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-              >
-                <option value="">All statuses</option>
-                <option value="out">Checked Out</option>
-                <option value="in">Returned</option>
-              </select>
-            </div>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Asset</th>
-                  <th>Employee</th>
-                  <th>Issued At</th>
-                  <th>Returned At</th>
-                  <th>Notes</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td colSpan={7} className="empty-table">
-                      Loading records...
-                    </td>
+                    <th>Asset</th>
+                    <th>Employee</th>
+                    <th>Issued At</th>
+                    <th>Returned At</th>
+                    <th>Notes</th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
-                ) : !pageRows.length ? (
-                  <tr>
-                    <td colSpan={7} className="empty-table">
-                      No records found.
-                    </td>
-                  </tr>
-                ) : (
-                  pageRows.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <strong>{row.assetTag}</strong>
-                      </td>
-                      <td>
-                        {row.employeeStaffCode} · {row.employeeName}
-                      </td>
-                      <td>{new Date(row.issuedAt).toLocaleString()}</td>
-                      <td>
-                        {row.returnedAt
-                          ? new Date(row.returnedAt).toLocaleString()
-                          : "—"}
-                      </td>
-                      <td>
-                        {[
-                          row.checkoutNotes,
-                          row.returnNotes ? `Return: ${row.returnNotes}` : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" | ") || "—"}
-                      </td>
-                      <td>
-                        <span
-                          className={
-                            row.returnedAt
-                              ? "allocation-status returned"
-                              : "allocation-status checked-out"
-                          }
-                        >
-                          {row.returnedAt ? "Returned" : "Checked Out"}
-                        </span>
-                      </td>
-                      <td>
-                        {!row.returnedAt && canCheckIn ? (
-                          <button
-                            type="button"
-                            className="mini-btn"
-                            disabled={checkingInId === row.id}
-                            onClick={() => void checkIn(row)}
-                          >
-                            {checkingInId === row.id
-                              ? "Checking in..."
-                              : "Check In"}
-                          </button>
-                        ) : (
-                          "—"
-                        )}
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={7} className="empty-table">
+                        Loading records...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {filteredRows.length > PAGE_SIZE && (
-            <footer className="allocation-pagination">
-              <p>
-                Showing {pageStart + 1} to{" "}
-                {Math.min(pageStart + PAGE_SIZE, filteredRows.length)} of{" "}
-                {filteredRows.length}
-              </p>
-              <div>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={safePage === 1}
-                  onClick={() => setCurrentPage(safePage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from(
-                  { length: totalPages },
-                  (_, index) => index + 1,
-                ).map((page) => (
+                  ) : !pageRows.length ? (
+                    <tr>
+                      <td colSpan={7} className="empty-table">
+                        No records found.
+                      </td>
+                    </tr>
+                  ) : (
+                    pageRows.map((row) => (
+                      <tr
+                        key={row.id}
+                        className={row.returnedAt ? "allocation-returned-row" : ""}
+                      >
+                        <td>
+                          <strong>{row.assetTag}</strong>
+                        </td>
+                        <td>
+                          {row.employeeStaffCode} · {row.employeeName}
+                        </td>
+                        <td>{new Date(row.issuedAt).toLocaleString()}</td>
+                        <td>
+                          {row.returnedAt
+                            ? new Date(row.returnedAt).toLocaleString()
+                            : "—"}
+                        </td>
+                        <td>
+                          {[
+                            row.checkoutNotes,
+                            row.returnNotes
+                              ? `Return: ${row.returnNotes}`
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" | ") || "—"}
+                        </td>
+                        <td>
+                          <span
+                            className={
+                              row.returnedAt
+                                ? "allocation-status returned"
+                                : "allocation-status checked-out"
+                            }
+                          >
+                            {row.returnedAt ? "Returned" : "Checked Out"}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="table-actions">
+                            {!row.returnedAt && canCheckIn ? (
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                disabled={checkingInId === row.id}
+                                onClick={() => openCheckInForm(row)}
+                              >
+                                {checkingInId === row.id
+                                  ? "Checking in..."
+                                  : "Check In"}
+                              </button>
+                            ) : (
+                              "—"
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {filteredRows.length > PAGE_SIZE && (
+              <footer className="allocation-pagination employee-pagination">
+                <p>
+                  Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
+                  {filteredRows.length} records
+                </p>
+                <div>
                   <button
                     type="button"
-                    className={
-                      page === safePage ? "page-number active" : "page-number"
-                    }
-                    key={page}
-                    onClick={() => setCurrentPage(page)}
+                    className="btn"
+                    disabled={safePage === 1}
+                    onClick={() => setCurrentPage(safePage - 1)}
                   >
-                    {page}
+                    Previous
                   </button>
-                ))}
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={safePage === totalPages}
-                  onClick={() => setCurrentPage(safePage + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </footer>
-          )}
-        </section>
+                  {Array.from(
+                    { length: totalPages },
+                    (_, index) => index + 1,
+                  ).map((page) => (
+                    <button
+                      type="button"
+                      className={
+                        page === safePage
+                          ? "page-number employee-page active"
+                          : "page-number employee-page"
+                      }
+                      key={page}
+                      onClick={() => setCurrentPage(page)}
+                    >
+                      {page}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={safePage === totalPages}
+                    onClick={() => setCurrentPage(safePage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </footer>
+            )}
+          </section>
+        )}
       </section>
     </Master>
   );

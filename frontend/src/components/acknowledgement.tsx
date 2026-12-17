@@ -80,35 +80,6 @@ type FormState = {
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 
-const FIELD_LABEL_STYLE = {
-  display: "flex",
-  flexDirection: "column" as const,
-  gap: "8px",
-  fontSize: "14px",
-  fontWeight: 600,
-  color: "#111827",
-  minWidth: 0,
-};
-
-const FIELD_CONTROL_STYLE = {
-  display: "block",
-  width: "100%",
-  padding: "10px 12px",
-  fontSize: "14px",
-  fontWeight: 500,
-  border: "1px solid #d1d5db",
-  borderRadius: "8px",
-  backgroundColor: "#ffffff",
-  color: "#111827",
-  boxSizing: "border-box" as const,
-};
-
-const FIELD_SELECT_STYLE = {
-  ...FIELD_CONTROL_STYLE,
-  height: "44px",
-  padding: "0 12px",
-};
-
 const emptyForm = (): FormState => ({
   assignedUserId: "",
   reference: "",
@@ -245,7 +216,8 @@ export default function Acknowledgement() {
         );
       }
 
-      setRecords(Array.isArray(recordBody) ? recordBody : []);
+      const loaded = Array.isArray(recordBody) ? (recordBody as RecordItem[]) : [];
+      setRecords(loaded);
       setAssets(
         Array.isArray(assetBody)
           ? assetBody.filter(
@@ -259,6 +231,9 @@ export default function Acknowledgement() {
               (employee: EmployeeOption) => employee.status === "Active",
             )
           : [],
+      );
+      setPage((currentPage) =>
+        Math.min(currentPage, Math.max(1, Math.ceil(loaded.length / PAGE_SIZE))),
       );
     } catch (value) {
       setError(value instanceof Error ? value.message : "Unable to load data.");
@@ -278,6 +253,11 @@ export default function Acknowledgement() {
   }, [accessLoading, canView, loadData]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPage(1);
+  }, [search, filter]);
+
+  useEffect(() => {
     if (!form.assetTag || selectedCategory) return;
     const match = assets.find((a) => a.assetTag === form.assetTag);
     const cat = normalizeCategory(match?.category);
@@ -295,9 +275,16 @@ export default function Acknowledgement() {
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
-    if (!selectedCategory) return assets;
-    return assets.filter(
-      (asset) => normalizeCategory(asset.category) === selectedCategory,
+    const list = selectedCategory
+      ? assets.filter(
+          (asset) => normalizeCategory(asset.category) === selectedCategory,
+        )
+      : assets;
+    return [...list].sort((a, b) =>
+      a.assetTag.localeCompare(b.assetTag, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
     );
   }, [assets, selectedCategory]);
 
@@ -334,6 +321,8 @@ export default function Acknowledgement() {
   const safePage = Math.min(page, totalPages);
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = visible.slice(pageStart, pageStart + PAGE_SIZE);
+  const firstVisibleRecord = visible.length ? pageStart + 1 : 0;
+  const lastVisibleRecord = Math.min(pageStart + PAGE_SIZE, visible.length);
 
   function handleCategoryChange(nextCategory: string) {
     setSelectedCategory(nextCategory);
@@ -361,10 +350,13 @@ export default function Acknowledgement() {
     setSelectedCategory("");
     setEditingId(null);
     setFormOpen(true);
+    setError("");
+    setSuccess("");
   }
 
   function openEdit(item: RecordItem) {
-    if (!canEdit || !item.isActive) return;
+    if (!canEdit) return setError("Edit permission is required.");
+    if (!item.isActive) return;
 
     const nextAssetTag = item.assetTag ?? "";
     const match = assets.find((a) => a.assetTag === nextAssetTag);
@@ -382,6 +374,8 @@ export default function Acknowledgement() {
     setEditingId(item.id);
     setViewing(null);
     setFormOpen(true);
+    setError("");
+    setSuccess("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -395,6 +389,9 @@ export default function Acknowledgement() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!userId) return;
+    const creating = editingId === null;
+    if (creating && !canAdd) return setError("Add permission is required.");
+    if (!creating && !canEdit) return setError("Edit permission is required.");
     if (!form.reference.trim()) {
       setError("Reference is required.");
       return;
@@ -403,7 +400,6 @@ export default function Acknowledgement() {
     setSaving(true);
     setError("");
     setSuccess("");
-    const creating = editingId === null;
 
     try {
       const response = await fetch(
@@ -456,7 +452,9 @@ export default function Acknowledgement() {
   }
 
   async function toggleActive(item: RecordItem) {
-    if (!userId || !canDeactivate) return;
+    if (!userId || !canDeactivate) {
+      return setError("Deactivate permission is required.");
+    }
     const next = !item.isActive;
 
     if (
@@ -468,6 +466,8 @@ export default function Acknowledgement() {
     }
 
     setUpdatingId(item.id);
+    setError("");
+    setSuccess("");
 
     try {
       const response = await fetch(
@@ -559,55 +559,8 @@ export default function Acknowledgement() {
 
   return (
     <Master>
-      <section className="content acknowledgement-page">
-          <style jsx global>{`
-.acknowledgement-page { --ui-navy:#112e6a; color:#111827; font-size:14px; }
-.acknowledgement-page .ack-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; }
-.acknowledgement-page .ack-hero p { color:#64748b; font-size:14px; font-weight:400; line-height:1.6; }
-.acknowledgement-page .ack-stats article { border:1px solid #e5e7eb; border-radius:14px; background:#fff; padding:17px; }
-.acknowledgement-page .ack-stats span { font-size:12px; font-weight:600; color:#64748b; }
-.acknowledgement-page .ack-stats strong { font-size:24px; font-weight:750; }
-.acknowledgement-page .panel { background:#fff; border:1px solid #e5e7eb; border-radius:14px; overflow:hidden; }
-.acknowledgement-page .panel-head h2,.acknowledgement-page .ack-toolbar h2 { font-size:19px; font-weight:700; }
-.acknowledgement-page .panel-head p,.acknowledgement-page .ack-toolbar p { font-size:13px; font-weight:400; color:#64748b; }
-.acknowledgement-page .ack-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
-.acknowledgement-page .ack-form-grid > * { min-width:0; }
-.acknowledgement-page .ack-form-grid > :first-child { grid-column:1/-1; width:min(100%,420px); }
-.acknowledgement-page .ack-form-grid label { display:flex; flex-direction:column; min-width:0; gap:8px; font-size:14px; font-weight:600; color:#111827; }
-.acknowledgement-page .ack-form-grid input,.acknowledgement-page .ack-form-grid select,.acknowledgement-page .ack-form-grid textarea,.acknowledgement-page .ack-toolbar input,.acknowledgement-page .ack-toolbar select { box-sizing:border-box; min-width:0; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; min-height:44px; }
-.acknowledgement-page .ack-form-grid input,.acknowledgement-page .ack-form-grid select,.acknowledgement-page .ack-form-grid textarea { width:100%; }
-.acknowledgement-page .ack-form-grid textarea { padding:12px; min-height:110px; resize:vertical; }
-.acknowledgement-page .ack-form-grid .ack-asset-fields { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; min-width:0; }
-.acknowledgement-page .ack-form-grid .wide { grid-column:1/-1; }
-/* Explicit rows keep Reference and Status aligned without blank grid cells. */
-.acknowledgement-page .ack-form-grid > :nth-child(1) { grid-column:1/-1; grid-row:1; width:100%; }
-.acknowledgement-page .ack-form-grid > :nth-child(2) { grid-column:1; grid-row:2; }
-.acknowledgement-page .ack-form-grid > :nth-child(6) { grid-column:2; grid-row:2; }
-.acknowledgement-page .ack-form-grid > .ack-asset-fields { grid-column:1/-1; grid-row:3; }
-.acknowledgement-page .ack-form-grid > :nth-child(4) { grid-column:1; grid-row:4; }
-.acknowledgement-page .ack-form-grid > :nth-child(5) { grid-column:2; grid-row:4; }
-.acknowledgement-page .ack-form-grid > .wide { grid-column:1/-1; grid-row:5; }
-.acknowledgement-page .ack-form-grid > :first-child select { width:100%; }
-.acknowledgement-page .ack-editor-head > button { font-size:20px; font-weight:600; line-height:1; }
-
-.acknowledgement-page .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
-.acknowledgement-page .btn.primary,.acknowledgement-page .ack-page-number.active { background:#112e6a; color:#fff; }
-.acknowledgement-page .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
-.acknowledgement-page .table-wrap table { min-width:1050px; width:100%; table-layout:fixed; }
-.acknowledgement-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
-.acknowledgement-page .table-wrap td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; font-weight:400; }
-.acknowledgement-page .table-wrap th:last-child,.acknowledgement-page .table-wrap td:last-child { width:300px; min-width:300px; }
-.acknowledgement-page .table-wrap td:last-child { overflow:visible; }
-.acknowledgement-page .table-wrap td:last-child .table-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:7px; width:max-content; }
-.acknowledgement-page .table-wrap td:last-child .mini-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-height:34px; min-width:55px; padding:7px 10px; white-space:nowrap; font-size:12px; font-weight:600; }
-.acknowledgement-page .ack-badge { font-size:11px; font-weight:700; }
-.acknowledgement-page .ack-modal { border-radius:17px; }
-.acknowledgement-page .ack-detail-grid span { font-size:12px; font-weight:600; }
-.acknowledgement-page .ack-detail-grid strong { overflow-wrap:anywhere; }
-.acknowledgement-page button:focus-visible,.acknowledgement-page input:focus-visible,.acknowledgement-page select:focus-visible,.acknowledgement-page textarea:focus-visible { outline:2px solid #112e6a; outline-offset:2px; }
-@media(max-width:700px) { .acknowledgement-page .ack-form-grid { grid-template-columns:minmax(0,1fr); } .acknowledgement-page .ack-form-grid > * { grid-column:1/-1 !important; grid-row:auto !important; } .acknowledgement-page .ack-form-grid .ack-asset-fields { grid-template-columns:minmax(0,1fr); } .acknowledgement-page .ack-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-`}</style>
-        <header className="ack-hero">
+      <section className="content acknowledgement-page employees-page">
+        <header className="ack-hero employee-hero">
           <div>
             <div className="eyebrow">Asset assignment</div>
             <h1>Acknowledgement</h1>
@@ -631,10 +584,14 @@ export default function Acknowledgement() {
           </div>
         </header>
 
-        {error && <div className="ack-message error">{error}</div>}
-        {success && <div className="ack-message success">{success}</div>}
+        {error && (
+          <div className="ack-message employee-message error">{error}</div>
+        )}
+        {success && (
+          <div className="ack-message employee-message success">{success}</div>
+        )}
 
-        <div className="ack-stats">
+        <div className="ack-stats employee-stats">
           <article>
             <span>Total</span>
             <strong>{statistics.total}</strong>
@@ -660,6 +617,8 @@ export default function Acknowledgement() {
           >
             <section
               className="ack-modal"
+              role="dialog"
+              aria-modal="true"
               onMouseDown={(event) => event.stopPropagation()}
             >
               <header>
@@ -668,7 +627,9 @@ export default function Acknowledgement() {
                   <h2>{viewing.reference}</h2>
                   <p>{viewing.assetTag || "No asset selected"}</p>
                 </div>
-                <button onClick={() => setViewing(null)}>x</button>
+                <button type="button" onClick={() => setViewing(null)}>
+                  x
+                </button>
               </header>
               <div className="ack-detail-grid">
                 {[
@@ -690,12 +651,17 @@ export default function Acknowledgement() {
                 </div>
               </div>
               <footer>
-                <button className="btn" onClick={() => setViewing(null)}>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setViewing(null)}
+                >
                   Close
                 </button>
                 {canEdit && (
                   <button
                     className="btn primary"
+                    type="button"
                     disabled={!viewing.isActive}
                     onClick={() => openEdit(viewing)}
                   >
@@ -708,8 +674,8 @@ export default function Acknowledgement() {
         )}
 
         {formOpen && (
-          <section className="panel">
-            <div className="panel-head ack-editor-head">
+          <section className="panel employee-editor">
+            <div className="panel-head employee-heading ack-editor-head">
               <div>
                 <h2>
                   {editingId === null
@@ -718,11 +684,17 @@ export default function Acknowledgement() {
                 </h2>
                 <p>Enter asset receipt and acknowledgement details.</p>
               </div>
-              <button onClick={closeForm}>x</button>
+              <button
+                className="employee-close"
+                type="button"
+                onClick={closeForm}
+              >
+                x
+              </button>
             </div>
             <div className="panel-body">
               <form onSubmit={save}>
-                <div className="ack-form-grid">
+                <div className="ack-form-grid employee-form-grid">
                   <AssignedUserSelect
                     value={form.assignedUserId}
                     onChange={(assignedUserId) =>
@@ -730,10 +702,11 @@ export default function Acknowledgement() {
                     }
                     disabled={saving}
                   />
-                  <label style={FIELD_LABEL_STYLE}>
-                    <span>Reference</span>
+                  <div className="employee-field">
+                    <label htmlFor="ack-reference">Reference</label>
                     <input
-                      style={FIELD_SELECT_STYLE}
+                      id="ack-reference"
+                      type="text"
                       value={form.reference}
                       maxLength={100}
                       onChange={(event) =>
@@ -744,13 +717,13 @@ export default function Acknowledgement() {
                       }
                       required
                     />
-                  </label>
+                  </div>
 
                   <div className="ack-asset-fields">
-                    <label style={FIELD_LABEL_STYLE}>
-                      <span>Asset Category</span>
+                    <div className="employee-field">
+                      <label htmlFor="ack-category">Asset Category</label>
                       <select
-                        style={FIELD_SELECT_STYLE}
+                        id="ack-category"
                         value={selectedCategory}
                         onChange={(event) =>
                           handleCategoryChange(event.target.value)
@@ -763,12 +736,12 @@ export default function Acknowledgement() {
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </div>
 
-                    <label style={FIELD_LABEL_STYLE}>
-                      <span>Asset Tag</span>
+                    <div className="employee-field">
+                      <label htmlFor="ack-assetTag">Asset Tag</label>
                       <select
-                        style={FIELD_SELECT_STYLE}
+                        id="ack-assetTag"
                         value={form.assetTag}
                         onChange={(event) =>
                           handleAssetTagChange(event.target.value)
@@ -790,13 +763,13 @@ export default function Acknowledgement() {
                           );
                         })}
                       </select>
-                    </label>
+                    </div>
                   </div>
 
-                  <label style={FIELD_LABEL_STYLE}>
-                    <span>Employee</span>
+                  <div className="employee-field">
+                    <label htmlFor="ack-employee">Employee</label>
                     <select
-                      style={FIELD_SELECT_STYLE}
+                      id="ack-employee"
                       value={form.employeeId}
                       onChange={(event) => {
                         const employee = employees.find(
@@ -816,12 +789,12 @@ export default function Acknowledgement() {
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label style={FIELD_LABEL_STYLE}>
-                    <span>Issued Date</span>
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="ack-issuedDate">Issued Date</label>
                     <input
+                      id="ack-issuedDate"
                       type="date"
-                      style={FIELD_SELECT_STYLE}
                       value={form.issuedDate}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -830,11 +803,11 @@ export default function Acknowledgement() {
                         }))
                       }
                     />
-                  </label>
-                  <label style={FIELD_LABEL_STYLE}>
-                    <span>Status</span>
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="ack-status">Status</label>
                     <select
-                      style={FIELD_SELECT_STYLE}
+                      id="ack-status"
                       value={form.status}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -843,17 +816,17 @@ export default function Acknowledgement() {
                         }))
                       }
                     >
-                      <option>Pending</option>
-                      <option>Acknowledged</option>
-                      <option>Declined</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Acknowledged">Acknowledged</option>
+                      <option value="Declined">Declined</option>
                     </select>
-                  </label>
-                  <label className="wide" style={FIELD_LABEL_STYLE}>
-                    <span>Notes</span>
+                  </div>
+                  <div className="employee-field wide">
+                    <label htmlFor="ack-notes">Notes</label>
                     <textarea
+                      id="ack-notes"
                       rows={4}
                       maxLength={1000}
-                      style={FIELD_CONTROL_STYLE}
                       value={form.notes}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -862,13 +835,17 @@ export default function Acknowledgement() {
                         }))
                       }
                     />
-                  </label>
+                  </div>
                 </div>
                 <div className="form-footer">
                   <button className="btn" type="button" onClick={closeForm}>
                     Cancel
                   </button>
-                  <button className="btn primary" disabled={saving}>
+                  <button
+                    className="btn primary"
+                    type="submit"
+                    disabled={saving}
+                  >
                     {saving
                       ? "Saving..."
                       : editingId === null
@@ -881,163 +858,166 @@ export default function Acknowledgement() {
           </section>
         )}
 
-        <section className="panel">
-          <div className="ack-toolbar">
-            <div>
-              <h2>Acknowledgement Records</h2>
-              <p>{visible.length} matching records</p>
+        {!formOpen && (
+          <section className="panel">
+            <div className="ack-toolbar employee-toolbar">
+              <div>
+                <h2>Acknowledgement Records</h2>
+                <p>{visible.length} matching records</p>
+              </div>
+              <div className="employee-filter-tools">
+                <input
+                  aria-label="Search acknowledgements"
+                  placeholder="Search acknowledgements"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                <select
+                  aria-label="Filter by status"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                >
+                  <option value="">All statuses</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Acknowledged">Acknowledged</option>
+                  <option value="Declined">Declined</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <input
-                placeholder="Search acknowledgements"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-              />
-              <select
-                value={filter}
-                onChange={(event) => {
-                  setFilter(event.target.value);
-                  setPage(1);
-                }}
-              >
-                <option value="">All statuses</option>
-                <option>Pending</option>
-                <option>Acknowledged</option>
-                <option>Declined</option>
-              </select>
-            </div>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Reference</th>
-                  <th>Asset Tag</th>
-                  <th>Employee</th>
-                  <th>Issued Date</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td colSpan={6} className="empty-table">
-                      Loading acknowledgements...
-                    </td>
+                    <th>Reference</th>
+                    <th>Asset Tag</th>
+                    <th>Employee</th>
+                    <th>Issued Date</th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
-                ) : pageRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="empty-table">
-                      No acknowledgements found.
-                    </td>
-                  </tr>
-                ) : (
-                  pageRows.map((item) => (
-                    <tr
-                      key={item.id}
-                      className={item.isActive ? "" : "ack-inactive"}
-                    >
-                      <td>
-                        <strong>{item.reference}</strong>
-                      </td>
-                      <td>{item.assetTag || "-"}</td>
-                      <td>{item.employeeName || "-"}</td>
-                      <td>{item.issuedDate || "-"}</td>
-                      <td>
-                        <span
-                          className={`ack-badge ${item.status.toLowerCase()}`}
-                        >
-                          {item.status}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="table-actions">
-                          <button
-                            className="mini-btn view"
-                            onClick={() => setViewing(item)}
-                          >
-                            View
-                          </button>
-                          {canEdit && (
-                            <button
-                              className="mini-btn"
-                              disabled={!item.isActive}
-                              onClick={() => openEdit(item)}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canDeactivate && (
-                            <button
-                              className={
-                                item.isActive
-                                  ? "mini-btn deactivate"
-                                  : "mini-btn activate"
-                              }
-                              disabled={updatingId === item.id}
-                              onClick={() => void toggleActive(item)}
-                            >
-                              {updatingId === item.id
-                                ? "Updating..."
-                                : item.isActive
-                                  ? "Deactivate"
-                                  : "Activate"}
-                            </button>
-                          )}
-                        </div>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="empty-table">
+                        Loading acknowledgements...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {visible.length > PAGE_SIZE && (
-            <footer className="ack-pagination">
-              <p>
-                Showing {pageStart + 1} to{" "}
-                {Math.min(pageStart + PAGE_SIZE, visible.length)} of{" "}
-                {visible.length}
-              </p>
-              <div>
-                <button
-                  className="btn"
-                  disabled={safePage === 1}
-                  onClick={() => setPage(safePage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from(
-                  { length: totalPages },
-                  (_, index) => index + 1,
-                ).map((number) => (
+                  ) : pageRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="empty-table">
+                        No acknowledgements found.
+                      </td>
+                    </tr>
+                  ) : (
+                    pageRows.map((item) => (
+                      <tr
+                        key={item.id}
+                        className={item.isActive ? "" : "ack-inactive"}
+                      >
+                        <td>
+                          <strong>{item.reference}</strong>
+                        </td>
+                        <td>{item.assetTag || "-"}</td>
+                        <td>{item.employeeName || "-"}</td>
+                        <td>{item.issuedDate || "-"}</td>
+                        <td>
+                          <span
+                            className={`ack-badge ${item.status.toLowerCase()}`}
+                          >
+                            {item.status}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              className="mini-btn view"
+                              type="button"
+                              onClick={() => setViewing(item)}
+                            >
+                              View
+                            </button>
+                            {canEdit && (
+                              <button
+                                className="mini-btn"
+                                type="button"
+                                disabled={!item.isActive}
+                                onClick={() => openEdit(item)}
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {canDeactivate && (
+                              <button
+                                className={
+                                  item.isActive
+                                    ? "mini-btn deactivate"
+                                    : "mini-btn activate"
+                                }
+                                type="button"
+                                disabled={updatingId === item.id}
+                                onClick={() => void toggleActive(item)}
+                              >
+                                {updatingId === item.id
+                                  ? "Updating..."
+                                  : item.isActive
+                                    ? "Deactivate"
+                                    : "Activate"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {visible.length > PAGE_SIZE && (
+              <footer className="ack-pagination employee-pagination">
+                <p>
+                  Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
+                  {visible.length} records
+                </p>
+                <div>
                   <button
-                    className={
-                      number === safePage
-                        ? "ack-page-number active"
-                        : "ack-page-number"
-                    }
-                    key={number}
-                    onClick={() => setPage(number)}
+                    className="btn"
+                    type="button"
+                    disabled={safePage === 1}
+                    onClick={() => setPage(safePage - 1)}
                   >
-                    {number}
+                    Previous
                   </button>
-                ))}
-                <button
-                  className="btn"
-                  disabled={safePage === totalPages}
-                  onClick={() => setPage(safePage + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </footer>
-          )}
-        </section>
+                  {Array.from(
+                    { length: totalPages },
+                    (_, index) => index + 1,
+                  ).map((number) => (
+                    <button
+                      className={
+                        number === safePage
+                          ? "ack-page-number employee-page active"
+                          : "ack-page-number employee-page"
+                      }
+                      type="button"
+                      key={number}
+                      onClick={() => setPage(number)}
+                    >
+                      {number}
+                    </button>
+                  ))}
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={safePage === totalPages}
+                    onClick={() => setPage(safePage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </footer>
+            )}
+          </section>
+        )}
       </section>
     </Master>
   );

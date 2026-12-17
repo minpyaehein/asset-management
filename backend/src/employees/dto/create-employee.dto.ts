@@ -15,6 +15,12 @@ const emptyToNull = ({ value }: { value: unknown }) =>
   typeof value === "string" && value.trim() === "" ? null : value;
 
 export class CreateEmployeeDto {
+  @IsOptional()
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(50)
+  staffCode?: string | null;
+
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)
@@ -59,10 +65,9 @@ export class CreateEmployeeDto {
 
   @IsEnum(EmployeeStatus)
   status!: EmployeeStatus;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   assignedUserId?: number | null;
-
 }
-

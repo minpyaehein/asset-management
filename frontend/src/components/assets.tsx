@@ -11,13 +11,7 @@ import { useRouter } from "next/navigation";
 import Master from "./master";
 import AssignedUserSelect from "./assigned-user-select";
 
-type AssetStatus =
-  | "Active"
-  | "Available"
-  | "Assigned"
-  | "Maintenance"
-  | "Inactive"
-  | "Retired";
+type AssetStatus = "Available" | "Assigned" | "Maintenance" | "Retired";
 
 type AssetPermission = {
   module: string;
@@ -113,16 +107,21 @@ const categories = [
   "Printer",
   "Network Device",
   "Accessory",
-  "Other",
 ];
 
+const NEW_CATEGORY_OPTION = "__NEW_CATEGORY__";
+
 const statuses: AssetStatus[] = [
-  "Active",
   "Available",
   "Assigned",
   "Maintenance",
-  "Inactive",
   "Retired",
+];
+
+const formStatuses: Exclude<AssetStatus, "Retired">[] = [
+  "Available",
+  "Assigned",
+  "Maintenance",
 ];
 
 function emptyForm(): AssetForm {
@@ -176,6 +175,7 @@ export default function Assets() {
   const [permission, setPermission] = useState<AssetPermission | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [form, setForm] = useState<AssetForm>(emptyForm);
+  const [customCategoryMode, setCustomCategoryMode] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [viewingAsset, setViewingAsset] = useState<Asset | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -185,6 +185,7 @@ export default function Assets() {
   const [saving, setSaving] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -309,12 +310,29 @@ export default function Assets() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1);
-  }, [search, statusFilter]);
+  }, [search, categoryFilter, statusFilter]);
+
+  const categoryOptions = useMemo(() => {
+    const extraCategories = assets
+      .map((asset) => asset.category)
+      .filter((category) => category && !categories.includes(category));
+    return [...categories, ...Array.from(new Set(extraCategories))];
+  }, [assets]);
+
+  const formCategoryOptions = useMemo(() => {
+    const combined = [...categoryOptions];
+    if (form.category && !combined.includes(form.category)) {
+      combined.push(form.category);
+    }
+    return Array.from(new Set(combined));
+  }, [categoryOptions, form.category]);
 
   const filteredAssets = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return assets.filter((asset) => {
+      const matchesCategory =
+        categoryFilter === "All" || asset.category === categoryFilter;
       const matchesStatus =
         statusFilter === "All" || asset.status === statusFilter;
       const matchesSearch =
@@ -333,9 +351,9 @@ export default function Assets() {
             .includes(query),
         );
 
-      return matchesStatus && matchesSearch;
+      return matchesCategory && matchesStatus && matchesSearch;
     });
-  }, [assets, search, statusFilter]);
+  }, [assets, search, categoryFilter, statusFilter]);
 
   const summary = useMemo(
     () => ({
@@ -348,6 +366,23 @@ export default function Assets() {
     [assets],
   );
 
+  function handleCategorySelectChange(selectedValue: string) {
+    if (selectedValue === NEW_CATEGORY_OPTION) {
+      setCustomCategoryMode(true);
+      setForm((current) => ({
+        ...current,
+        category: "",
+      }));
+      return;
+    }
+
+    setCustomCategoryMode(false);
+    setForm((current) => ({
+      ...current,
+      category: selectedValue,
+    }));
+  }
+
   function openCreate() {
     if (!canAdd) {
       setError("Your role does not have Add permission for Assets & Hardware.");
@@ -355,6 +390,7 @@ export default function Assets() {
     }
 
     setForm(emptyForm());
+    setCustomCategoryMode(false);
     setEditingId(null);
     setFormOpen(true);
     setError("");
@@ -363,6 +399,7 @@ export default function Assets() {
 
   function closeForm() {
     setForm(emptyForm());
+    setCustomCategoryMode(false);
     setEditingId(null);
     setFormOpen(false);
   }
@@ -382,7 +419,7 @@ export default function Assets() {
       brand: asset.brand ?? "",
       model: asset.model ?? "",
       serialNumber: asset.serialNumber ?? "",
-      status: asset.status,
+      status: asset.status === "Retired" ? "Available" : asset.status,
       assignedTo: asset.assignedTo ?? "",
       purchaseDate: dateInputValue(asset.purchaseDate),
       purchaseCost: asset.purchaseCost ?? "",
@@ -390,6 +427,7 @@ export default function Assets() {
       location: asset.location ?? "",
       notes: asset.notes ?? "",
     });
+    setCustomCategoryMode(false);
     setEditingId(asset.id);
     setFormOpen(true);
     setViewingAsset(null);
@@ -404,7 +442,7 @@ export default function Assets() {
     const creating = editingId === null;
     if (creating && !canAdd) return setError("Add permission is required.");
     if (!creating && !canEdit) return setError("Edit permission is required.");
-    if (!form.assetTag.trim() || !form.category) {
+    if (!form.assetTag.trim() || !form.category.trim()) {
       return setError("Asset tag and category are required.");
     }
     if (form.purchaseCost && Number(form.purchaseCost) < 0) {
@@ -426,7 +464,7 @@ export default function Assets() {
               ? Number(form.assignedUserId)
               : null,
             assetTag: form.assetTag.trim(),
-            category: form.category,
+            category: form.category.trim(),
             brand: form.brand.trim() || null,
             model: form.model.trim() || null,
             serialNumber: form.serialNumber.trim() || null,
@@ -473,9 +511,14 @@ export default function Assets() {
       return;
     }
 
+    if (asset.status !== "Available" && asset.status !== "Retired") {
+      setError('Only assets with "Available" status can be retired.');
+      return;
+    }
+
     const status: AssetStatus =
-      asset.status === "Inactive" ? "Available" : "Inactive";
-    const action = status === "Inactive" ? "deactivate" : "activate";
+      asset.status === "Retired" ? "Available" : "Retired";
+    const action = status === "Retired" ? "retire" : "restore";
 
     if (
       !window.confirm(
@@ -502,9 +545,9 @@ export default function Assets() {
       }
 
       setSuccess(
-        status === "Inactive"
-          ? "Asset deactivated successfully."
-          : "Asset activated successfully.",
+        status === "Retired"
+          ? "Asset retired successfully."
+          : "Asset restored to available successfully.",
       );
       setViewingAsset(null);
       await loadAssets();
@@ -786,7 +829,6 @@ export default function Assets() {
                   <button
                     className="btn primary"
                     type="button"
-                    disabled={viewingAsset.status === "Inactive"}
                     onClick={() => openEdit(viewingAsset)}
                   >
                     Edit Asset
@@ -854,25 +896,57 @@ export default function Assets() {
                     <label htmlFor="asset-category" style={FIELD_LABEL_STYLE}>
                       Category
                     </label>
-                    <select
-                      id="asset-category"
-                      style={FIELD_SELECT_STYLE}
-                      value={form.category}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          category: event.target.value,
-                        }))
-                      }
-                      required
-                    >
-                      <option value="" disabled>
-                        Select category
-                      </option>
-                      {categories.map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
+                    {customCategoryMode ? (
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <input
+                          id="asset-category"
+                          style={FIELD_SELECT_STYLE}
+                          placeholder="Enter new category"
+                          value={form.category}
+                          maxLength={100}
+                          onChange={(event) =>
+                            setForm((current) => ({
+                              ...current,
+                              category: event.target.value,
+                            }))
+                          }
+                          required
+                        />
+                        <button
+                          className="btn"
+                          type="button"
+                          onClick={() => {
+                            setCustomCategoryMode(false);
+                            setForm((current) => ({
+                              ...current,
+                              category: "",
+                            }));
+                          }}
+                        >
+                          List
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        id="asset-category"
+                        style={FIELD_SELECT_STYLE}
+                        value={form.category}
+                        onChange={(event) =>
+                          handleCategorySelectChange(event.target.value)
+                        }
+                        required
+                      >
+                        <option value="" disabled>
+                          Select category
+                        </option>
+                        {formCategoryOptions.map((value) => (
+                          <option key={value} value={value}>
+                            {value}
+                          </option>
+                        ))}
+                        <option value={NEW_CATEGORY_OPTION}>New Category</option>
+                      </select>
+                    )}
                   </div>
                   <div className="asset-field">
                     <label htmlFor="asset-brand" style={FIELD_LABEL_STYLE}>
@@ -940,8 +1014,10 @@ export default function Assets() {
                         }))
                       }
                     >
-                      {statuses.map((value) => (
-                        <option key={value}>{value}</option>
+                      {formStatuses.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -1062,175 +1138,213 @@ export default function Assets() {
           </section>
         )}
 
-        <section className="panel asset-records">
-          <div className="asset-toolbar">
-            <div>
-              <h2>Asset Records</h2>
-              <p>{filteredAssets.length} matching assets</p>
+        {!formOpen && (
+          <section className="panel asset-records">
+            <div className="asset-toolbar">
+              <div>
+                <h2>Asset Records</h2>
+                <p>{filteredAssets.length} matching assets</p>
+              </div>
+              <div className="asset-filter-tools">
+                <input
+                  aria-label="Search assets"
+                  placeholder="Search tag, model, serial, person, or location"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                <select
+                  aria-label="Filter assets by category"
+                  value={categoryFilter}
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                >
+                  <option value="All">All categories</option>
+                  {categoryOptions.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter assets by status"
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                >
+                  <option value="All">All statuses</option>
+                  {statuses.map((status) => (
+                    <option key={status}>{status}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div className="asset-filter-tools">
-              <input
-                aria-label="Search assets"
-                placeholder="Search tag, model, serial, person, or location"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <select
-                aria-label="Filter assets by status"
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-              >
-                <option value="All">All statuses</option>
-                {statuses.map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
-            </div>
-          </div>
 
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Asset Tag</th>
-                  <th>Category</th>
-                  <th>Brand / Model</th>
-                  <th>Status</th>
-                  <th>Assigned To</th>
-                  <th>Location</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td colSpan={7} className="empty-table">
-                      Loading assets...
-                    </td>
+                    <th>Asset Tag</th>
+                    <th>Category</th>
+                    <th>Brand / Model</th>
+                    <th>Status</th>
+                    <th>Assigned To</th>
+                    <th>Location</th>
+                    <th>Actions</th>
                   </tr>
-                ) : paginatedAssets.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="empty-table">
-                      No assets found.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedAssets.map((asset) => (
-                    <tr
-                      key={asset.id}
-                      className={
-                        asset.status === "Inactive" ? "asset-inactive-row" : ""
-                      }
-                    >
-                      <td>
-                        <strong>{asset.assetTag}</strong>
-                        <small className="asset-serial-copy">
-                          {asset.serialNumber || "No serial number"}
-                        </small>
-                      </td>
-                      <td>{asset.category}</td>
-                      <td>
-                        {[asset.brand, asset.model]
-                          .filter(Boolean)
-                          .join(" · ") || "—"}
-                      </td>
-                      <td>
-                        <span
-                          className={`asset-status ${statusClass(asset.status)}`}
-                        >
-                          {asset.status}
-                        </span>
-                      </td>
-                      <td>{asset.assignedTo || "Unassigned"}</td>
-                      <td>{asset.location || "—"}</td>
-                      <td>
-                        <div className="table-actions">
-                          <button
-                            className="mini-btn view"
-                            type="button"
-                            onClick={() => setViewingAsset(asset)}
-                          >
-                            View
-                          </button>
-                          {canEdit && (
-                            <button
-                              className="mini-btn"
-                              type="button"
-                              disabled={asset.status === "Inactive"}
-                              onClick={() => openEdit(asset)}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canDeactivate && (
-                            <button
-                              className={
-                                asset.status === "Inactive"
-                                  ? "mini-btn activate"
-                                  : "mini-btn deactivate"
-                              }
-                              type="button"
-                              disabled={updatingStatusId === asset.id}
-                              onClick={() => void changeAssetStatus(asset)}
-                            >
-                              {updatingStatusId === asset.id
-                                ? "Updating..."
-                                : asset.status === "Inactive"
-                                  ? "Activate"
-                                  : "Deactivate"}
-                            </button>
-                          )}
-                        </div>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={7} className="empty-table">
+                        Loading assets...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ) : paginatedAssets.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="empty-table">
+                        No assets found.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedAssets.map((asset) => {
+                      const isRetired = asset.status === "Retired";
+                      const canRetireOrRestore =
+                        asset.status === "Available" || isRetired;
 
-          {filteredAssets.length > PAGE_SIZE && (
-            <footer className="asset-pagination">
-              <p>
-                Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
-                {filteredAssets.length} assets
-              </p>
-              <div>
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={safePage === 1}
-                  onClick={() => goToPage(safePage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from(
-                  { length: totalPages },
-                  (_, index) => index + 1,
-                ).map((page) => (
+                      return (
+                        <tr
+                          key={asset.id}
+                          className={isRetired ? "asset-inactive-row" : ""}
+                          style={
+                            isRetired
+                              ? { opacity: 0.55 }
+                              : undefined
+                          }
+                        >
+                          <td>
+                            <strong>{asset.assetTag}</strong>
+                            <small className="asset-serial-copy">
+                              {asset.serialNumber || "No serial number"}
+                            </small>
+                          </td>
+                          <td>{asset.category}</td>
+                          <td>
+                            {[asset.brand, asset.model]
+                              .filter(Boolean)
+                              .join(" · ") || "—"}
+                          </td>
+                          <td>
+                            <span
+                              className={`asset-status ${statusClass(asset.status)}`}
+                            >
+                              {asset.status}
+                            </span>
+                          </td>
+                          <td>{asset.assignedTo || "Unassigned"}</td>
+                          <td>{asset.location || "—"}</td>
+                          <td>
+                            <div className="table-actions">
+                              <button
+                                className="mini-btn view"
+                                type="button"
+                                onClick={() => setViewingAsset(asset)}
+                              >
+                                View
+                              </button>
+                              {canEdit && (
+                                <button
+                                  className="mini-btn"
+                                  type="button"
+                                  onClick={() => openEdit(asset)}
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {canDeactivate && (
+                                <button
+                                  className={
+                                    isRetired
+                                      ? "mini-btn activate"
+                                      : "mini-btn deactivate"
+                                  }
+                                  type="button"
+                                  disabled={
+                                    updatingStatusId === asset.id ||
+                                    !canRetireOrRestore
+                                  }
+                                  aria-disabled={!canRetireOrRestore}
+                                  style={
+                                    canRetireOrRestore
+                                      ? undefined
+                                      : { opacity: 0.45, cursor: "not-allowed" }
+                                  }
+                                  title={
+                                    canRetireOrRestore
+                                      ? isRetired
+                                        ? "Restore asset to Available"
+                                        : "Retire available asset"
+                                      : 'Only "Available" assets can be retired'
+                                  }
+                                  onClick={() => void changeAssetStatus(asset)}
+                                >
+                                  {updatingStatusId === asset.id
+                                    ? "Updating..."
+                                    : isRetired
+                                      ? "Restore"
+                                      : "Retire"}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredAssets.length > PAGE_SIZE && (
+              <footer className="asset-pagination">
+                <p>
+                  Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
+                  {filteredAssets.length} assets
+                </p>
+                <div>
                   <button
-                    className={
-                      page === safePage ? "asset-page active" : "asset-page"
-                    }
+                    className="btn"
                     type="button"
-                    key={page}
-                    onClick={() => goToPage(page)}
+                    disabled={safePage === 1}
+                    onClick={() => goToPage(safePage - 1)}
                   >
-                    {page}
+                    Previous
                   </button>
-                ))}
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={safePage === totalPages}
-                  onClick={() => goToPage(safePage + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </footer>
-          )}
-        </section>
+                  {Array.from(
+                    { length: totalPages },
+                    (_, index) => index + 1,
+                  ).map((page) => (
+                    <button
+                      className={
+                        page === safePage ? "asset-page active" : "asset-page"
+                      }
+                      type="button"
+                      key={page}
+                      onClick={() => goToPage(page)}
+                    >
+                      {page}
+                    </button>
+                  ))}
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={safePage === totalPages}
+                    onClick={() => goToPage(safePage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </footer>
+            )}
+          </section>
+        )}
       </section>
     </Master>
   );

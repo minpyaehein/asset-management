@@ -80,7 +80,7 @@ const config: Record<
       { key: "product", label: "Product" },
       { key: "vendor", label: "Vendor" },
       { key: "licenseKey", label: "License Key", optional: true },
-      { key: "seats", label: "Purchased Seats", type: "number", optional: true },
+      { key: "seats", label: "Seats Used", type: "number", optional: true },
       { key: "purchasedDate", label: "Purchased Date", type: "date" },
       { key: "expiry", label: "License End Date", type: "date" },
       { key: "notes", label: "Notes", optional: true },
@@ -317,7 +317,30 @@ export default function SoftwareManagement() {
       const body = await response.json().catch(() => null);
       if (!response.ok)
         throw new Error(body?.message ?? `Unable to load ${current.title}.`);
-      setRows((all) => ({ ...all, [tab]: readRows(body) }));
+
+      const loadedCurrent = readRows(body);
+      let loadedInstallations: Row[] | null = null;
+      if (tab === "licenses") {
+        const installsResponse = await fetch(
+          `${API_URL}/software-management/installations`,
+          { headers: headers(), cache: "no-store" },
+        );
+        if (installsResponse.ok) {
+          const installsBody = await installsResponse.json().catch(() => null);
+          loadedInstallations = readRows(installsBody);
+        }
+      }
+
+      setRows((all) => ({
+        ...all,
+        [tab]: loadedCurrent,
+        ...(loadedInstallations !== null
+          ? { installations: loadedInstallations }
+          : {}),
+      }));
+      setCurrentPage((page) =>
+        Math.min(page, Math.max(1, Math.ceil(loadedCurrent.length / PAGE_SIZE))),
+      );
     } catch (value) {
       setError(
         value instanceof Error
@@ -390,9 +413,16 @@ export default function SoftwareManagement() {
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
-    if (!selectedAssetCategory) return assets;
-    return assets.filter(
-      (asset) => normalizeCategory(asset.category) === selectedAssetCategory,
+    const list = selectedAssetCategory
+      ? assets.filter(
+          (asset) => normalizeCategory(asset.category) === selectedAssetCategory,
+        )
+      : assets;
+    return [...list].sort((a, b) =>
+      a.assetTag.localeCompare(b.assetTag, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
     );
   }, [assets, selectedAssetCategory]);
 
@@ -424,7 +454,30 @@ export default function SoftwareManagement() {
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = visibleRows.slice(pageStart, pageStart + PAGE_SIZE);
+  const firstVisibleRecord = visibleRows.length ? pageStart + 1 : 0;
+  const lastVisibleRecord = Math.min(
+    pageStart + PAGE_SIZE,
+    visibleRows.length,
+  );
   const filterOptions = ["Active", "Inactive"];
+
+  function formatLicenseSeatsUsed(row: Row) {
+    const productName = String(row.product ?? "").trim();
+    const used = rows.installations.filter(
+      (item) =>
+        item.isActive !== false &&
+        String(item.license ?? "").trim().toLowerCase() ===
+          productName.toLowerCase(),
+    ).length;
+
+    const rawSeats = row.seats;
+    const isUnlimited =
+      rawSeats === null ||
+      rawSeats === undefined ||
+      String(rawSeats).trim() === "";
+    const totalSeats = isUnlimited ? "Unlimited" : String(rawSeats);
+    return `${used}/${totalSeats}`;
+  }
 
   function updateField(key: string, value: string) {
     setForm((old) => ({ ...old, [key]: value }));
@@ -476,6 +529,15 @@ export default function SoftwareManagement() {
     if (close) setFormOpen(false);
   }
 
+  function openCreateForm() {
+    if (!canAdd) return setError("Add permission is required.");
+    resetForm(tab, false);
+    setFormOpen(true);
+    setError("");
+    setSuccess("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function changeTab(next: Tab) {
     setTab(next);
     setFilter("");
@@ -499,6 +561,8 @@ export default function SoftwareManagement() {
     setEditingId(row.id);
     setFormOpen(true);
     setViewingRow(null);
+    setError("");
+    setSuccess("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -661,10 +725,18 @@ export default function SoftwareManagement() {
   }
 
   function exportCsv() {
+    if (!canExport) {
+      setError("Export permission is required.");
+      return;
+    }
     const data = [
       current.fields.map((field) => field.label),
       ...visibleRows.map((row) =>
-        current.fields.map((field) => String(row[field.key] ?? "")),
+        current.fields.map((field) =>
+          field.key === "seats" && tab === "licenses"
+            ? formatLicenseSeatsUsed(row)
+            : String(row[field.key] ?? ""),
+        ),
       ),
     ];
     const csv = data
@@ -709,82 +781,41 @@ export default function SoftwareManagement() {
 
   return (
     <Master>
-      <section className="content software-page">
-        <style jsx global>{`
-.software-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
-.software-page .software-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
-.software-page .software-hero p { font-size:14px; font-weight:400; line-height:1.6; color:#64748b; }
-.software-page .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
-.software-page .software-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
-.software-page .software-stats span { font-size:12px; font-weight:600; color:#64748b; }
-.software-page .software-stats strong { font-size:24px; font-weight:750; color:#111827; }
-.software-page .panel { background:#fff; border:1px solid var(--ui-border); border-radius:14px; overflow:hidden; }
-.software-page .panel-head h2, .software-page .software-toolbar h2 { font-size:19px; font-weight:700; color:#111827; }
-.software-page .panel-head p, .software-page .software-toolbar p { font-size:13px; font-weight:400; color:#64748b; }
-.software-page .software-form-grid label { font-size:14px; font-weight:600; color:#111827; }
-.software-page .software-form-grid-balanced { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:18px; row-gap:18px; align-items:start; }
-.software-page .software-form-grid-balanced > * { min-width:0; }
-.software-page .software-form-grid-balanced > :first-child { grid-column:1 / -1; width:min(100%,420px); }
-.software-page .software-form-grid-balanced > .software-notes-field { grid-column:1 / -1; }
-.software-page .software-form-grid-balanced label { min-width:0; display:flex; flex-direction:column; gap:8px; }
-.software-page .software-form-grid-balanced input, .software-page .software-form-grid-balanced select { width:100%; max-width:100%; box-sizing:border-box; }
-.software-page .software-form-grid-balanced .software-notes-field input { min-height:44px; }
-@media(max-width:700px) { .software-page .software-form-grid-balanced { grid-template-columns:minmax(0,1fr); } .software-page .software-form-grid-balanced > * { grid-column:1 / -1 !important; } .software-page .software-form-grid-balanced > div[style] { grid-template-columns:minmax(0,1fr) !important; } }
-
-.software-page .software-form-grid input, .software-page .software-form-grid select, .software-page .software-toolbar input, .software-page .software-toolbar select { min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
-.software-page .software-form-grid input:focus-visible, .software-page .software-form-grid select:focus-visible, .software-page .software-toolbar input:focus-visible, .software-page .software-toolbar select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
-.software-page .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
-.software-page .btn.primary, .software-page .software-page-number.active { background:var(--ui-navy); color:#fff; }
-.software-page .tab-button { font-size:14px; font-weight:600; }
-.software-page .tab-button.active { font-weight:700; color:var(--ui-navy); }
-.software-page .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
-.software-page .table-wrap table { min-width:1100px; width:100%; table-layout:fixed; }
-.software-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; overflow-wrap:normal; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
-.software-page .table-wrap td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; font-weight:400; }
-.software-page .table-wrap th:last-child, .software-page .table-wrap td:last-child { width:300px; min-width:300px; }
-.software-page .table-wrap td:last-child { overflow:visible; white-space:normal; }
-.software-page .table-wrap td:last-child .table-actions { display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:7px; width:max-content; max-width:none; }
-.software-page .table-wrap td:last-child .mini-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-width:55px; min-height:34px; padding:7px 10px; white-space:nowrap; line-height:1.2; }
-.software-page .mini-btn { font-size:12px; font-weight:600; border-radius:7px; }
-.software-page .software-status { font-size:11px; font-weight:700; white-space:nowrap; }
-.software-page .software-detail-dialog { border-radius:17px; }
-.software-page .software-detail-dialog h2 { font-size:22px; font-weight:700; }
-.software-page .software-detail-grid span { font-size:12px; font-weight:600; }
-.software-page .software-detail-grid strong { font-size:14px; font-weight:500; overflow-wrap:anywhere; }
-.software-page .software-pagination p { font-size:12px; font-weight:400; }
-.software-page button:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
-@media(max-width:650px){ .software-page .software-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .software-page .software-toolbar { align-items:stretch; } .software-page .software-toolbar > div:last-child { width:100%; } }
-`}</style>
-        <header className="software-hero">
+      <section className="content software-page employees-page">
+        <header className="software-hero employee-hero">
           <div>
             <div className="eyebrow">Software workspace</div>
             <h1>Software Management</h1>
             <p>Manage software licenses and installations.</p>
           </div>
-          <div className="software-hero-actions">
+          <div className="button-row software-hero-actions">
             {canExport && (
               <button className="btn" type="button" onClick={exportCsv}>
                 Export Current Tab
               </button>
             )}
-            {canAdd && (
+            {canAdd && !formOpen && (
               <button
                 className="btn primary"
                 type="button"
-                onClick={() => {
-                  resetForm(tab);
-                  setFormOpen(true);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
+                onClick={openCreateForm}
               >
                 Create
               </button>
             )}
           </div>
         </header>
-        {error && <div className="software-message error">{error}</div>}
-        {success && <div className="software-message success">{success}</div>}
-        <div className="software-stats">
+
+        {error && (
+          <div className="software-message employee-message error">{error}</div>
+        )}
+        {success && (
+          <div className="software-message employee-message success">
+            {success}
+          </div>
+        )}
+
+        <div className="software-stats employee-stats">
           <article>
             <span>Current Records</span>
             <strong>{rows[tab].length}</strong>
@@ -810,6 +841,8 @@ export default function SoftwareManagement() {
           >
             <section
               className="software-detail-dialog"
+              role="dialog"
+              aria-modal="true"
               onMouseDown={(event) => event.stopPropagation()}
             >
               <header>
@@ -843,8 +876,10 @@ export default function SoftwareManagement() {
                   >
                     <span>{field.label}</span>
                     <strong>
-                      {String(viewingRow[field.key] ?? "").trim() ||
-                        "Not provided"}
+                      {field.key === "seats" && tab === "licenses"
+                        ? formatLicenseSeatsUsed(viewingRow)
+                        : String(viewingRow[field.key] ?? "").trim() ||
+                          "Not provided"}
                     </strong>
                   </div>
                 ))}
@@ -872,32 +907,43 @@ export default function SoftwareManagement() {
           </div>
         )}
 
-        <div className="tab-bar">
-          {(Object.keys(config) as Tab[]).map((key) => (
-            <button
-              className={`tab-button${tab === key ? " active" : ""}`}
-              type="button"
-              key={key}
-              onClick={() => changeTab(key)}
-            >
-              {config[key].title}
-            </button>
-          ))}
-        </div>
+        {!formOpen && (
+          <div className="tab-bar">
+            {(Object.keys(config) as Tab[]).map((key) => (
+              <button
+                className={`tab-button${tab === key ? " active" : ""}`}
+                type="button"
+                key={key}
+                onClick={() => changeTab(key)}
+              >
+                {config[key].title}
+              </button>
+            ))}
+          </div>
+        )}
 
         {formOpen && (canAdd || (canEdit && editingId !== null)) && (
-          <section className="panel">
-            <div className="panel-head">
-              <h2>
-                {editingId === null
-                  ? `Add New ${current.title}`
-                  : `Edit ${current.title}`}
-              </h2>
-              <p>{current.intro}</p>
+          <section className="panel employee-editor">
+            <div className="panel-head employee-heading">
+              <div>
+                <h2>
+                  {editingId === null
+                    ? `Add New ${current.title}`
+                    : `Edit ${current.title}`}
+                </h2>
+                <p>{current.intro}</p>
+              </div>
+              <button
+                className="employee-close"
+                type="button"
+                onClick={() => resetForm(tab, true)}
+              >
+                x
+              </button>
             </div>
             <div className="panel-body">
               <form onSubmit={save} noValidate>
-                <div className="software-form-grid software-form-grid-balanced">
+                <div className="software-form-grid employee-form-grid">
                   <AssignedUserSelect
                     value={form.assignedUserId ?? ""}
                     onChange={(assignedUserId) =>
@@ -919,16 +965,14 @@ export default function SoftwareManagement() {
                       return (
                         <div
                           key={field.key}
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "1fr 1fr",
-                            gap: "1rem",
-                            gridColumn: "1 / -1",
-                          }}
+                          className="software-asset-pair"
                         >
-                          <label>
-                            Asset Category
+                          <div className="employee-field">
+                            <label htmlFor="software-asset-category">
+                              Asset Category
+                            </label>
                             <select
+                              id="software-asset-category"
                               value={selectedAssetCategory}
                               onChange={(event) =>
                                 handleAssetCategoryChange(event.target.value)
@@ -942,10 +986,13 @@ export default function SoftwareManagement() {
                                 </option>
                               ))}
                             </select>
-                          </label>
-                          <label>
-                            {field.label}
+                          </div>
+                          <div className="employee-field">
+                            <label htmlFor={`software-${field.key}`}>
+                              {field.label}
+                            </label>
                             <select
+                              id={`software-${field.key}`}
                               {...common}
                               onChange={(event) =>
                                 handleAssetTagChange(event.target.value)
@@ -992,15 +1039,25 @@ export default function SoftwareManagement() {
                                 {fieldErrors[field.key]}
                               </span>
                             )}
-                          </label>
+                          </div>
                         </div>
                       );
                     }
                     return (
-                      <label key={field.key} className={field.key === "notes" ? "software-notes-field" : undefined}>
-                        {field.label}
+                      <div
+                        className={`employee-field${
+                          field.key === "notes" ? " software-notes-field" : ""
+                        }`}
+                        key={field.key}
+                      >
+                        <label htmlFor={`software-${field.key}`}>
+                          {field.key === "seats" && tab === "licenses"
+                            ? "Purchased Seats"
+                            : field.label}
+                        </label>
                         {field.type === "license-select" ? (
                           <select
+                            id={`software-${field.key}`}
                             {...common}
                             onChange={(event) =>
                               updateField(field.key, event.target.value)
@@ -1060,6 +1117,7 @@ export default function SoftwareManagement() {
                           </select>
                         ) : field.type === "select" ? (
                           <select
+                            id={`software-${field.key}`}
                             {...common}
                             onChange={(event) =>
                               updateField(field.key, event.target.value)
@@ -1076,6 +1134,7 @@ export default function SoftwareManagement() {
                           </select>
                         ) : (
                           <input
+                            id={`software-${field.key}`}
                             {...common}
                             type={field.type ?? "text"}
                             min={field.type === "number" ? 0 : undefined}
@@ -1093,7 +1152,7 @@ export default function SoftwareManagement() {
                             {fieldErrors[field.key]}
                           </span>
                         )}
-                      </label>
+                      </div>
                     );
                   })}
                 </div>
@@ -1126,192 +1185,191 @@ export default function SoftwareManagement() {
           </section>
         )}
 
-        <section className="panel">
-          <div className="software-toolbar">
-            <div>
-              <h2>{current.title} Records</h2>
-              <p>{visibleRows.length} matching records</p>
-            </div>
-            <div>
-              <input
-                placeholder="Search current tab"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <select
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-              >
-                <option value="">All statuses</option>
-                {filterOptions.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  {current.fields.map((field) => (
-                    <th key={field.key}>{field.label}</th>
+        {!formOpen && (
+          <section className="panel">
+            <div className="software-toolbar employee-toolbar">
+              <div>
+                <h2>{current.title} Records</h2>
+                <p>{visibleRows.length} matching records</p>
+              </div>
+              <div className="employee-filter-tools">
+                <input
+                  aria-label="Search current tab"
+                  placeholder="Search current tab"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                <select
+                  aria-label="Filter by status"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                >
+                  <option value="">All statuses</option>
+                  {filterOptions.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
                   ))}
-                  <th>Record</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+                </select>
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td
-                      colSpan={current.fields.length + 2}
-                      className="empty-table"
-                    >
-                      Loading records...
-                    </td>
+                    {current.fields.map((field) => (
+                      <th key={field.key}>{field.label}</th>
+                    ))}
+                    <th>Record</th>
+                    <th>Actions</th>
                   </tr>
-                ) : !pageRows.length ? (
-                  <tr>
-                    <td
-                      colSpan={current.fields.length + 2}
-                      className="empty-table"
-                    >
-                      No records found.
-                    </td>
-                  </tr>
-                ) : (
-                  pageRows.map((row) => (
-                    <tr
-                      key={row.id}
-                      className={row.isActive ? "" : "software-inactive-row"}
-                    >
-                      {current.fields.map((field) => (
-                        <td key={field.key}>
-                          {field.key === "status" ? (
-                            <span
-                              className={`software-status ${String(
-                                row[field.key] ?? "Inactive",
-                              )
-                                .trim()
-                                .toLowerCase()
-                                .replace(/\s+/g, "-")}`}
-                            >
-                              {String(row[field.key] ?? "Inactive")}
-                            </span>
-                          ) : field.key === "seats" ? (
-                            row.seats === null ||
-                            row.seats === undefined ||
-                            String(row.seats).trim() === ""
-                              ? "Unlimited"
-                              : String(row.seats)
-                          ) : (
-                            String(row[field.key] ?? "") || "-"
-                          )}
-                        </td>
-                      ))}
-                      <td>
-                        <span
-                          className={
-                            row.isActive
-                              ? "software-status active"
-                              : "software-status inactive"
-                          }
-                        >
-                          {row.isActive ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="table-actions">
-                          <button
-                            className="mini-btn view"
-                            type="button"
-                            onClick={() => setViewingRow(row)}
-                          >
-                            View
-                          </button>
-                          {canEdit && (
-                            <button
-                              className="mini-btn"
-                              type="button"
-                              disabled={!row.isActive}
-                              onClick={() => editRow(row)}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canDeactivate && (
-                            <button
-                              className={
-                                row.isActive
-                                  ? "mini-btn deactivate"
-                                  : "mini-btn activate"
-                              }
-                              type="button"
-                              disabled={updatingId === row.id}
-                              onClick={() => void changeStatus(row)}
-                            >
-                              {updatingId === row.id
-                                ? "Updating..."
-                                : row.isActive
-                                  ? "Deactivate"
-                                  : "Activate"}
-                            </button>
-                          )}
-                        </div>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td
+                        colSpan={current.fields.length + 2}
+                        className="empty-table"
+                      >
+                        Loading records...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {visibleRows.length > PAGE_SIZE && (
-            <footer className="software-pagination">
-              <p>
-                Showing {pageStart + 1} to{" "}
-                {Math.min(pageStart + PAGE_SIZE, visibleRows.length)} of{" "}
-                {visibleRows.length}
-              </p>
-              <div>
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={safePage === 1}
-                  onClick={() => setCurrentPage(safePage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from(
-                  { length: totalPages },
-                  (_, index) => index + 1,
-                ).map((page) => (
+                  ) : !pageRows.length ? (
+                    <tr>
+                      <td
+                        colSpan={current.fields.length + 2}
+                        className="empty-table"
+                      >
+                        No records found.
+                      </td>
+                    </tr>
+                  ) : (
+                    pageRows.map((row) => (
+                      <tr
+                        key={row.id}
+                        className={row.isActive ? "" : "software-inactive-row"}
+                      >
+                        {current.fields.map((field) => (
+                          <td key={field.key}>
+                            {field.key === "status" ? (
+                              <span
+                                className={`software-status ${String(
+                                  row[field.key] ?? "Inactive",
+                                )
+                                  .trim()
+                                  .toLowerCase()
+                                  .replace(/\s+/g, "-")}`}
+                              >
+                                {String(row[field.key] ?? "Inactive")}
+                              </span>
+                            ) : field.key === "seats" && tab === "licenses" ? (
+                              formatLicenseSeatsUsed(row)
+                            ) : (
+                              String(row[field.key] ?? "") || "-"
+                            )}
+                          </td>
+                        ))}
+                        <td>
+                          <span
+                            className={
+                              row.isActive
+                                ? "software-status active"
+                                : "software-status inactive"
+                            }
+                          >
+                            {row.isActive ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              className="mini-btn view"
+                              type="button"
+                              onClick={() => setViewingRow(row)}
+                            >
+                              View
+                            </button>
+                            {canEdit && (
+                              <button
+                                className="mini-btn"
+                                type="button"
+                                disabled={!row.isActive}
+                                onClick={() => editRow(row)}
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {canDeactivate && (
+                              <button
+                                className={
+                                  row.isActive
+                                    ? "mini-btn deactivate"
+                                    : "mini-btn activate"
+                                }
+                                type="button"
+                                disabled={updatingId === row.id}
+                                onClick={() => void changeStatus(row)}
+                              >
+                                {updatingId === row.id
+                                  ? "Updating..."
+                                  : row.isActive
+                                    ? "Deactivate"
+                                    : "Activate"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {visibleRows.length > PAGE_SIZE && (
+              <footer className="software-pagination employee-pagination">
+                <p>
+                  Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
+                  {visibleRows.length} records
+                </p>
+                <div>
                   <button
-                    className={
-                      safePage === page
-                        ? "software-page-number active"
-                        : "software-page-number"
-                    }
+                    className="btn"
                     type="button"
-                    key={page}
-                    onClick={() => setCurrentPage(page)}
+                    disabled={safePage === 1}
+                    onClick={() => setCurrentPage(safePage - 1)}
                   >
-                    {page}
+                    Previous
                   </button>
-                ))}
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={safePage === totalPages}
-                  onClick={() => setCurrentPage(safePage + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </footer>
-          )}
-        </section>
+                  {Array.from(
+                    { length: totalPages },
+                    (_, index) => index + 1,
+                  ).map((page) => (
+                    <button
+                      className={
+                        safePage === page
+                          ? "software-page-number employee-page active"
+                          : "software-page-number employee-page"
+                      }
+                      type="button"
+                      key={page}
+                      onClick={() => setCurrentPage(page)}
+                    >
+                      {page}
+                    </button>
+                  ))}
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={safePage === totalPages}
+                    onClick={() => setCurrentPage(safePage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </footer>
+            )}
+          </section>
+        )}
       </section>
     </Master>
   );

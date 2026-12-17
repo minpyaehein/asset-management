@@ -188,6 +188,10 @@
   opacity: 0.65;
 }
 
+.mini-btn{
+  font-weight: 600;
+}
+
 .mini-btn.view {
   color: #1d4ed8;
 }

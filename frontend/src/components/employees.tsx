@@ -57,6 +57,14 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 const FULL_NAME_PATTERN = /^[\p{L}\p{M}]+(?: [\p{L}\p{M}]+)*$/u;
 const PHONE_PATTERN = /^\d+$/;
+const DEFAULT_DEPARTMENTS = [
+  "IT",
+  "Sales & Marketing",
+  "HR",
+  "Admin",
+  "Finance",
+] as const;
+const NEW_DEPARTMENT_VALUE = "__new_department__";
 
 function emptyForm(): EmployeeForm {
   return {
@@ -70,15 +78,6 @@ function emptyForm(): EmployeeForm {
     location: "",
     status: "Active",
   };
-}
-
-function sessionUserId() {
-  const value = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-    sessionStorage.getItem("stockwiseUserId") ??
-    "0",
-  );
-  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function initials(name: string) {
@@ -95,6 +94,9 @@ export default function Employees() {
   const [userId, setUserId] = useState<number | null>(null);
   const [permission, setPermission] = useState<Permission | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [customDepartments, setCustomDepartments] = useState<string[]>([]);
+  const [addingNewDepartment, setAddingNewDepartment] = useState(false);
+  const [newDepartmentDraft, setNewDepartmentDraft] = useState("");
   const [form, setForm] = useState<EmployeeForm>(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [viewingEmployee, setViewingEmployee] = useState<Employee | null>(null);
@@ -125,40 +127,62 @@ export default function Employees() {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       };
     },
-    [userId],
+    [],
   );
+
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
       if (!token) throw new Error("Your login session has expired. Sign in again.");
-      const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
-      const userResponse = await fetch(`${API_URL}/users/me`, { headers, cache: "no-store" });
+      const authHeaders = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers: authHeaders,
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
       if (userResponse.status === 401) {
         sessionStorage.clear();
         window.location.href = "/asset-management-system/login";
         return;
       }
-      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (!userResponse.ok) {
+        throw new Error(userBody?.message ?? "Unable to load current user.");
+      }
       const user = userBody as UserResponse;
-      if (user.status !== "Active") throw new Error("Your user account is inactive.");
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers, cache: "no-store" });
+      if (user.status !== "Active") {
+        throw new Error("Your user account is inactive.");
+      }
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
+        headers: authHeaders,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok) {
+        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      }
       const role = roleBody as RoleResponse;
-      if (!role.isActive) throw new Error("Your assigned role is inactive.");
+      if (!role.isActive) {
+        throw new Error("Your assigned role is inactive.");
+      }
       setUserId(user.id);
-      
-      setPermission(role.permissions.find((item) => item.module === "Employees") ?? null);
+      setPermission(
+        role.permissions.find((item) => item.module === "Employees") ?? null,
+      );
     } catch (value) {
       setPermission(null);
-      setError(value instanceof Error ? value.message : "Unable to load permissions.");
+      setError(
+        value instanceof Error ? value.message : "Unable to load permissions.",
+      );
     } finally {
       setAccessLoading(false);
     }
   }, []);
+
   const loadEmployees = useCallback(async () => {
     if (!userId || !canView) {
       setLoading(false);
@@ -210,6 +234,18 @@ export default function Employees() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1);
   }, [search, departmentFilter, statusFilter]);
+
+  const departmentSelectOptions = useMemo(() => {
+    const merged = new Set<string>([
+      ...DEFAULT_DEPARTMENTS,
+      ...customDepartments,
+      ...employees
+        .map((employee) => employee.department?.trim())
+        .filter((dept): dept is string => Boolean(dept)),
+      ...(form.department.trim() ? [form.department.trim()] : []),
+    ]);
+    return Array.from(merged);
+  }, [customDepartments, employees, form.department]);
 
   const departments = useMemo(
     () =>
@@ -268,6 +304,8 @@ export default function Employees() {
       return;
     }
     setForm(emptyForm());
+    setAddingNewDepartment(false);
+    setNewDepartmentDraft("");
     setEditingId(null);
     setFormOpen(true);
     setError("");
@@ -276,6 +314,8 @@ export default function Employees() {
 
   function closeForm() {
     setForm(emptyForm());
+    setAddingNewDepartment(false);
+    setNewDepartmentDraft("");
     setEditingId(null);
     setFormOpen(false);
   }
@@ -288,23 +328,61 @@ export default function Employees() {
       return;
     }
 
+    const existingDepartment = employee.department ?? "";
+    if (existingDepartment) {
+      setCustomDepartments((prev) =>
+        prev.includes(existingDepartment) ? prev : [...prev, existingDepartment],
+      );
+    }
+
     setForm({
-      assignedUserId: employee.assignedUserId ? String(employee.assignedUserId) : "",
+      assignedUserId: employee.assignedUserId
+        ? String(employee.assignedUserId)
+        : "",
       staffCode: employee.staffCode,
       fullName: employee.fullName,
-      department: employee.department ?? "",
+      department: existingDepartment,
       email: employee.email ?? "",
       phone: employee.phone ?? "",
       jobTitle: employee.jobTitle ?? "",
       location: employee.location ?? "",
       status: employee.status,
     });
+    setAddingNewDepartment(false);
+    setNewDepartmentDraft("");
     setEditingId(employee.id);
     setViewingEmployee(null);
     setFormOpen(true);
     setError("");
     setSuccess("");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function applyNewDepartment() {
+    const normalized = newDepartmentDraft.trim().replace(/\s+/g, " ");
+    if (!normalized) {
+      setAddingNewDepartment(false);
+      setNewDepartmentDraft("");
+      return;
+    }
+
+    setCustomDepartments((prev) =>
+      prev.includes(normalized) ? prev : [...prev, normalized],
+    );
+    setForm((current) => ({ ...current, department: normalized }));
+    setNewDepartmentDraft("");
+    setAddingNewDepartment(false);
+  }
+
+  function handleDepartmentChange(selectedValue: string) {
+    if (selectedValue === NEW_DEPARTMENT_VALUE) {
+      setNewDepartmentDraft("");
+      setAddingNewDepartment(true);
+      return;
+    }
+
+    setAddingNewDepartment(false);
+    setForm((current) => ({ ...current, department: selectedValue }));
   }
 
   async function saveEmployee(event: FormEvent<HTMLFormElement>) {
@@ -318,7 +396,13 @@ export default function Employees() {
     }
 
     const normalizedFullName = form.fullName.trim().replace(/\s+/g, " ");
+    const normalizedStaffCode = form.staffCode.trim();
     const normalizedPhone = form.phone.trim();
+    const pendingNewDepartment = newDepartmentDraft.trim().replace(/\s+/g, " ");
+    const finalDepartment =
+      addingNewDepartment && pendingNewDepartment
+        ? pendingNewDepartment
+        : form.department.trim();
 
     if (!FULL_NAME_PATTERN.test(normalizedFullName)) {
       return setError(
@@ -344,8 +428,12 @@ export default function Employees() {
           method: creating ? "POST" : "PATCH",
           headers: headers(true),
           body: JSON.stringify({
+            assignedUserId: form.assignedUserId
+              ? Number(form.assignedUserId)
+              : null,
+            ...(normalizedStaffCode ? { staffCode: normalizedStaffCode } : {}),
             fullName: normalizedFullName,
-            department: form.department.trim() || null,
+            department: finalDepartment || null,
             email: form.email.trim() || null,
             phone: normalizedPhone || null,
             jobTitle: form.jobTitle.trim() || null,
@@ -445,7 +533,7 @@ export default function Employees() {
 
     const rows = [
       [
-        "Staff Code",
+        "Employee ID",
         "Full Name",
         "Department",
         "Job Title",
@@ -530,32 +618,6 @@ export default function Employees() {
   return (
     <Master>
       <section className="content employees-page">
-          <style jsx global>{`
-.employees-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
-.employees-page .employee-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
-.employees-page .employee-hero p { font-size:14px; line-height:1.6; color:#64748b; }
-.employees-page .employee-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
-.employees-page .employee-stats span { font-size:12px; font-weight:600; color:#64748b; }
-.employees-page .employee-stats strong { font-size:24px; font-weight:750; color:#111827; }
-.employees-page .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
-.employees-page .panel-head h2, .employees-page .employee-toolbar h2 { font-size:19px; font-weight:750; color:#111827; }
-.employees-page .panel-head p, .employees-page .employee-toolbar p { font-size:13px; color:#64748b; }
-.employees-page .employee-form-grid label, .employees-page .employee-field label { font-size:14px; font-weight:650; color:#111827; }
-.employees-page .employee-form-grid input, .employees-page .employee-form-grid select, .employees-page .employee-filter-tools input, .employees-page .employee-filter-tools select { min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; padding:0 12px; }
-.employees-page .table-wrap { width:100%; overflow-x:auto; }
-.employees-page .table-wrap table { min-width:930px; width:100%; table-layout:fixed; }
-.employees-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
-.employees-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
-.employees-page .table-wrap td:last-child { overflow:visible; width:210px; }
-.employees-page .employee-identity { min-width:0; }
-.employees-page .employee-identity div { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.employees-page .employee-detail-dialog { max-width:min(850px,95vw); border-radius:17px; }
-.employees-page .employee-detail-grid strong { overflow-wrap:anywhere; }
-.employees-page .btn { min-height:40px; border-radius:9px; font-weight:650; }
-.employees-page .btn.primary, .employees-page .employee-page.active { background:var(--ui-navy); color:#fff; }
-.employees-page button:focus-visible, .employees-page input:focus-visible, .employees-page select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
-@media(max-width:650px){ .employees-page .employee-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .employees-page .employee-filter-tools { flex-wrap:wrap; } }
-`}</style>
         <header className="employee-hero">
           <div>
             <div className="eyebrow">Inventory</div>
@@ -638,7 +700,7 @@ export default function Employees() {
               </div>
               <div className="employee-detail-grid">
                 <div>
-                  <span>Staff Code</span>
+                  <span>Employee ID</span>
                   <strong>{viewingEmployee.staffCode}</strong>
                 </div>
                 <div>
@@ -719,15 +781,129 @@ export default function Employees() {
             <div className="panel-body">
               <form onSubmit={saveEmployee}>
                 <div className="employee-form-grid">
-                    <AssignedUserSelect
-                      value={form.assignedUserId}
-                      onChange={(assignedUserId) => setForm((current) => ({ ...current, assignedUserId }))}
-                      disabled={saving}
+                  <AssignedUserSelect
+                    value={form.assignedUserId}
+                    onChange={(assignedUserId) =>
+                      setForm((current) => ({ ...current, assignedUserId }))
+                    }
+                    disabled={saving}
+                  />
+                  <div className="employee-field">
+                    <label htmlFor="employee-staffCode">Employee ID</label>
+                    <input
+                      id="employee-staffCode"
+                      type="text"
+                      placeholder="e.g. EMP-001"
+                      value={form.staffCode}
+                      maxLength={50}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          staffCode: event.target.value,
+                        }))
+                      }
                     />
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="employee-fullName">Full Name</label>
+                    <input
+                      id="employee-fullName"
+                      type="text"
+                      placeholder="Letters and spaces only"
+                      value={form.fullName}
+                      maxLength={150}
+                      onChange={(event) => {
+                        const value = event.target.value.replace(
+                          /[^\p{L}\p{M} ]/gu,
+                          "",
+                        );
+                        setForm((current) => ({
+                          ...current,
+                          fullName: value,
+                        }));
+                      }}
+                      required
+                    />
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="employee-department">Department</label>
+                    {addingNewDepartment ? (
+                      <div
+                        className="employee-inline-new-dept"
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          width: "100%",
+                        }}
+                      >
+                        <input
+                          id="employee-department"
+                          type="text"
+                          autoFocus
+                          placeholder="Enter new department"
+                          value={newDepartmentDraft}
+                          maxLength={150}
+                          style={{
+                            flex: "1 1 auto",
+                            minWidth: 0,
+                            width: "100%",
+                          }}
+                          onChange={(event) =>
+                            setNewDepartmentDraft(event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              applyNewDepartment();
+                            } else if (event.key === "Escape") {
+                              setAddingNewDepartment(false);
+                              setNewDepartmentDraft("");
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={applyNewDepartment}
+                          style={{
+                            flexShrink: 0,
+                            padding: "10px 16px",
+                            border: "1px solid #d5dde7",
+                            borderRadius: "10px",
+                            background: "#f8fafc",
+                            color: "#0f172a",
+                            fontWeight: 600,
+                            fontSize: "0.9rem",
+                            lineHeight: 1.2,
+                            cursor: "pointer",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          List
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        id="employee-department"
+                        value={form.department}
+                        onChange={(event) =>
+                          handleDepartmentChange(event.target.value)
+                        }
+                      >
+                        <option value="">Select department</option>
+                        {departmentSelectOptions.map((department) => (
+                          <option key={department} value={department}>
+                            {department}
+                          </option>
+                        ))}
+                        <option value={NEW_DEPARTMENT_VALUE}>
+                          New Department
+                        </option>
+                      </select>
+                    )}
+                  </div>
                   {(
                     [
-                      ["fullName", "Full Name"],
-                      ["department", "Department"],
                       ["jobTitle", "Job Title"],
                       ["email", "Email"],
                       ["phone", "Phone"],
@@ -745,30 +921,18 @@ export default function Employees() {
                         }
                         inputMode={key === "phone" ? "numeric" : undefined}
                         autoComplete={key === "phone" ? "tel" : undefined}
-                        title={
-                          key === "phone"
-                            ? "Digits only"
-                            : key === "fullName"
-                              ? "Letters and spaces only"
-                              : undefined
-                        }
+                        placeholder={key === "phone" ? "Digits only" : undefined}
                         onChange={(event) => {
                           const value =
                             key === "phone"
                               ? event.target.value.replace(/\D/g, "").slice(0, 20)
-                              : key === "fullName"
-                                ? event.target.value.replace(
-                                  /[^\p{L}\p{M} ]/gu,
-                                  "",
-                                )
-                                : event.target.value;
+                              : event.target.value;
 
                           setForm((current) => ({
                             ...current,
                             [key]: value,
                           }));
                         }}
-                        required={key === "fullName"}
                       />
                     </div>
                   ))}
@@ -815,186 +979,188 @@ export default function Employees() {
           </section>
         )}
 
-        <section className="panel employee-records">
-          <div className="employee-toolbar">
-            <div>
-              <h2>Employee Records</h2>
-              <p>{filteredEmployees.length} matching employees</p>
+        {!formOpen && (
+          <section className="panel employee-records">
+            <div className="employee-toolbar">
+              <div>
+                <h2>Employee Records</h2>
+                <p>{filteredEmployees.length} matching employees</p>
+              </div>
+              <div className="employee-filter-tools">
+                <input
+                  aria-label="Search employees"
+                  placeholder="Search staff, name, email, title, or location"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                <select
+                  aria-label="Filter by department"
+                  value={departmentFilter}
+                  onChange={(event) => setDepartmentFilter(event.target.value)}
+                >
+                  {departments.map((department) => (
+                    <option key={department} value={department}>
+                      {department === "All" ? "All departments" : department}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by status"
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                >
+                  <option value="All">All statuses</option>
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
+              </div>
             </div>
-            <div className="employee-filter-tools">
-              <input
-                aria-label="Search employees"
-                placeholder="Search staff, name, email, title, or location"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <select
-                aria-label="Filter by department"
-                value={departmentFilter}
-                onChange={(event) => setDepartmentFilter(event.target.value)}
-              >
-                {departments.map((department) => (
-                  <option key={department} value={department}>
-                    {department === "All" ? "All departments" : department}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Filter by status"
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-              >
-                <option value="All">All statuses</option>
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-              </select>
-            </div>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Employee</th>
-                  <th>Department</th>
-                  <th>Job Title</th>
-                  <th>Email</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td colSpan={6} className="empty-table">
-                      Loading employees...
-                    </td>
+                    <th>Employee</th>
+                    <th>Department</th>
+                    <th>Job Title</th>
+                    <th>Email</th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
-                ) : !paginatedEmployees.length ? (
-                  <tr>
-                    <td colSpan={6} className="empty-table">
-                      No employees found.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedEmployees.map((employee) => (
-                    <tr
-                      key={employee.id}
-                      className={
-                        employee.status === "Inactive"
-                          ? "employee-inactive-row"
-                          : ""
-                      }
-                    >
-                      <td>
-                        <div className="employee-identity">
-                          <span>{initials(employee.fullName)}</span>
-                          <div>
-                            <strong>{employee.fullName}</strong>
-                            <small>{employee.staffCode}</small>
-                          </div>
-                        </div>
-                      </td>
-                      <td>{employee.department || "-"}</td>
-                      <td>{employee.jobTitle || "-"}</td>
-                      <td>{employee.email || "-"}</td>
-                      <td>
-                        <span
-                          className={`employee-status ${employee.status.toLowerCase()}`}
-                        >
-                          {employee.status}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="table-actions">
-                          <button
-                            className="mini-btn view"
-                            type="button"
-                            onClick={() => setViewingEmployee(employee)}
-                          >
-                            View
-                          </button>
-                          {canEdit && (
-                            <button
-                              className="mini-btn"
-                              type="button"
-                              disabled={employee.status !== "Active"}
-                              onClick={() => openEdit(employee)}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canDeactivate && (
-                            <button
-                              className={
-                                employee.status === "Active"
-                                  ? "mini-btn deactivate"
-                                  : "mini-btn activate"
-                              }
-                              type="button"
-                              disabled={updatingStatusId === employee.id}
-                              onClick={() =>
-                                void changeEmployeeStatus(employee)
-                              }
-                            >
-                              {updatingStatusId === employee.id
-                                ? "Updating..."
-                                : employee.status === "Active"
-                                  ? "Deactivate"
-                                  : "Activate"}
-                            </button>
-                          )}
-                        </div>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="empty-table">
+                        Loading employees...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {filteredEmployees.length > PAGE_SIZE && (
-            <footer className="employee-pagination">
-              <p>
-                Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
-                {filteredEmployees.length} employees
-              </p>
-              <div>
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={safePage === 1}
-                  onClick={() => setCurrentPage(safePage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from(
-                  { length: totalPages },
-                  (_, index) => index + 1,
-                ).map((page) => (
+                  ) : !paginatedEmployees.length ? (
+                    <tr>
+                      <td colSpan={6} className="empty-table">
+                        No employees found.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedEmployees.map((employee) => (
+                      <tr
+                        key={employee.id}
+                        className={
+                          employee.status === "Inactive"
+                            ? "employee-inactive-row"
+                            : ""
+                        }
+                      >
+                        <td>
+                          <div className="employee-identity">
+                            <span>{initials(employee.fullName)}</span>
+                            <div>
+                              <strong>{employee.fullName}</strong>
+                              <small>{employee.staffCode}</small>
+                            </div>
+                          </div>
+                        </td>
+                        <td>{employee.department || "-"}</td>
+                        <td>{employee.jobTitle || "-"}</td>
+                        <td>{employee.email || "-"}</td>
+                        <td>
+                          <span
+                            className={`employee-status ${employee.status.toLowerCase()}`}
+                          >
+                            {employee.status}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              className="mini-btn view"
+                              type="button"
+                              onClick={() => setViewingEmployee(employee)}
+                            >
+                              View
+                            </button>
+                            {canEdit && (
+                              <button
+                                className="mini-btn"
+                                type="button"
+                                disabled={employee.status !== "Active"}
+                                onClick={() => openEdit(employee)}
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {canDeactivate && (
+                              <button
+                                className={
+                                  employee.status === "Active"
+                                    ? "mini-btn deactivate"
+                                    : "mini-btn activate"
+                                }
+                                type="button"
+                                disabled={updatingStatusId === employee.id}
+                                onClick={() =>
+                                  void changeEmployeeStatus(employee)
+                                }
+                              >
+                                {updatingStatusId === employee.id
+                                  ? "Updating..."
+                                  : employee.status === "Active"
+                                    ? "Deactivate"
+                                    : "Activate"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {filteredEmployees.length > PAGE_SIZE && (
+              <footer className="employee-pagination">
+                <p>
+                  Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
+                  {filteredEmployees.length} employees
+                </p>
+                <div>
                   <button
-                    className={
-                      page === safePage
-                        ? "employee-page active"
-                        : "employee-page"
-                    }
+                    className="btn"
                     type="button"
-                    key={page}
-                    onClick={() => setCurrentPage(page)}
+                    disabled={safePage === 1}
+                    onClick={() => setCurrentPage(safePage - 1)}
                   >
-                    {page}
+                    Previous
                   </button>
-                ))}
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={safePage === totalPages}
-                  onClick={() => setCurrentPage(safePage + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </footer>
-          )}
-        </section>
+                  {Array.from(
+                    { length: totalPages },
+                    (_, index) => index + 1,
+                  ).map((page) => (
+                    <button
+                      className={
+                        page === safePage
+                          ? "employee-page active"
+                          : "employee-page"
+                      }
+                      type="button"
+                      key={page}
+                      onClick={() => setCurrentPage(page)}
+                    >
+                      {page}
+                    </button>
+                  ))}
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={safePage === totalPages}
+                    onClick={() => setCurrentPage(safePage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </footer>
+            )}
+          </section>
+        )}
       </section>
     </Master>
   );

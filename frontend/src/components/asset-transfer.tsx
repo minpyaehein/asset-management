@@ -1,4 +1,5 @@
 "use client";
+
 import {
   type FormEvent,
   useCallback,
@@ -58,33 +59,9 @@ type Role = {
   permissions: Permission[];
 };
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001",
-  SIZE = 10,
-  statuses: TransferStatus[] = ["Pending", "Approved", "Completed", "Rejected"];
-
-const FIELD_LABEL_STYLE = {
-  display: "flex",
-  flexDirection: "column" as const,
-  gap: "8px",
-  fontSize: "14px",
-  fontWeight: 600,
-  color: "#111827",
-  minWidth: 0,
-};
-
-const FIELD_CONTROL_STYLE = {
-  display: "block",
-  width: "100%",
-  height: "44px",
-  padding: "0 12px",
-  fontSize: "14px",
-  fontWeight: 500,
-  border: "1px solid #d1d5db",
-  borderRadius: "8px",
-  backgroundColor: "#ffffff",
-  color: "#111827",
-  boxSizing: "border-box" as const,
-};
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+const SIZE = 10;
+const statuses: TransferStatus[] = ["Pending", "Approved", "Completed", "Rejected"];
 
 const empty = (): Form => ({
   assignedUserId: "",
@@ -99,30 +76,30 @@ const empty = (): Form => ({
 const normalizeCategory = (category?: string | null) => category?.trim() || "";
 
 export default function AssetTransfer() {
-  const [userId, setUserId] = useState<number | null>(null),
-    [permission, setPermission] = useState<Permission | null>(null),
-    [rows, setRows] = useState<Transfer[]>([]),
-    [assets, setAssets] = useState<AssetOption[]>([]),
-    [selectedCategory, setSelectedCategory] = useState(""),
-    [form, setForm] = useState<Form>(empty),
-    [edit, setEdit] = useState<number | null>(null),
-    [view, setView] = useState<Transfer | null>(null),
-    [open, setOpen] = useState(false),
-    [search, setSearch] = useState(""),
-    [filter, setFilter] = useState(""),
-    [page, setPage] = useState(1),
-    [accessLoading, setAccessLoading] = useState(true),
-    [loading, setLoading] = useState(true),
-    [saving, setSaving] = useState(false),
-    [updating, setUpdating] = useState<number | null>(null),
-    [error, setError] = useState(""),
-    [success, setSuccess] = useState("");
+  const [userId, setUserId] = useState<number | null>(null);
+  const [permission, setPermission] = useState<Permission | null>(null);
+  const [rows, setRows] = useState<Transfer[]>([]);
+  const [assets, setAssets] = useState<AssetOption[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [form, setForm] = useState<Form>(empty);
+  const [edit, setEdit] = useState<number | null>(null);
+  const [view, setView] = useState<Transfer | null>(null);
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [accessLoading, setAccessLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [updating, setUpdating] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  const canView = permission?.canView === true,
-    canAdd = permission?.canAdd === true,
-    canEdit = permission?.canEdit === true,
-    canDeactivate = permission?.canDeactivate === true,
-    canExport = permission?.canExport === true;
+  const canView = permission?.canView === true;
+  const canAdd = permission?.canAdd === true;
+  const canEdit = permission?.canEdit === true;
+  const canDeactivate = permission?.canDeactivate === true;
+  const canExport = permission?.canExport === true;
 
   const headers = useCallback((json = false): Record<string, string> => {
     const token = sessionStorage.getItem("assetManagementAccessToken");
@@ -191,12 +168,13 @@ export default function AssetTransfer() {
     setLoading(true);
     try {
       const r = await fetch(`${API}/asset-transfer`, {
-          headers: headers(),
-          cache: "no-store",
-        }),
-        b = await r.json().catch(() => null);
+        headers: headers(),
+        cache: "no-store",
+      });
+      const b = await r.json().catch(() => null);
       if (!r.ok) throw new Error(b?.message);
-      setRows(Array.isArray(b) ? b : []);
+      const loaded = Array.isArray(b) ? (b as Transfer[]) : [];
+      setRows(loaded);
 
       const assetResponse = await fetch(`${API}/assets`, {
         headers: headers(),
@@ -210,6 +188,9 @@ export default function AssetTransfer() {
               (asset: { status?: string }) => asset.status !== "Retired",
             )
           : [],
+      );
+      setPage((currentPage) =>
+        Math.min(currentPage, Math.max(1, Math.ceil(loaded.length / SIZE))),
       );
       setError("");
     } catch (e) {
@@ -252,9 +233,16 @@ export default function AssetTransfer() {
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
-    if (!selectedCategory) return assets;
-    return assets.filter(
-      (asset) => normalizeCategory(asset.category) === selectedCategory,
+    const list = selectedCategory
+      ? assets.filter(
+          (asset) => normalizeCategory(asset.category) === selectedCategory,
+        )
+      : assets;
+    return [...list].sort((a, b) =>
+      a.assetTag.localeCompare(b.assetTag, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
     );
   }, [assets, selectedCategory]);
 
@@ -274,10 +262,12 @@ export default function AssetTransfer() {
     completed: rows.filter((r) => r.status === "Completed").length,
   };
 
-  const pages = Math.max(1, Math.ceil(visible.length / SIZE)),
-    safe = Math.min(page, pages),
-    start = (safe - 1) * SIZE,
-    paged = visible.slice(start, start + SIZE);
+  const pages = Math.max(1, Math.ceil(visible.length / SIZE));
+  const safe = Math.min(page, pages);
+  const start = (safe - 1) * SIZE;
+  const paged = visible.slice(start, start + SIZE);
+  const firstVisibleRecord = visible.length ? start + 1 : 0;
+  const lastVisibleRecord = Math.min(start + SIZE, visible.length);
 
   const handleCategoryChange = (nextCategory: string) => {
     setSelectedCategory(nextCategory);
@@ -312,9 +302,12 @@ export default function AssetTransfer() {
     setSelectedCategory("");
     setEdit(null);
     setOpen(true);
+    setError("");
+    setSuccess("");
   };
 
   const editRow = (r: Transfer) => {
+    if (!canEdit) return setError("Edit permission is required.");
     const nextAssetTag = r.assetTag ?? "";
     const match = assets.find((a) => a.assetTag === nextAssetTag);
     setSelectedCategory(normalizeCategory(match?.category));
@@ -330,33 +323,39 @@ export default function AssetTransfer() {
     setEdit(r.id);
     setView(null);
     setOpen(true);
+    setError("");
+    setSuccess("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   async function save(e: FormEvent) {
     e.preventDefault();
     const isNew = edit === null;
+    if (isNew && !canAdd) return setError("Add permission is required.");
+    if (!isNew && !canEdit) return setError("Edit permission is required.");
     setSaving(true);
+    setError("");
+    setSuccess("");
     try {
       const r = await fetch(
-          isNew ? `${API}/asset-transfer` : `${API}/asset-transfer/${edit}`,
-          {
-            method: isNew ? "POST" : "PATCH",
-            headers: headers(true),
-            body: JSON.stringify({
-              assignedUserId: form.assignedUserId
-                ? Number(form.assignedUserId)
-                : null,
-              assetTag: form.assetTag.trim(),
-              fromLocation: form.fromLocation.trim() || null,
-              toLocation: form.toLocation.trim() || null,
-              requestedBy: form.requestedBy.trim() || null,
-              date: form.date || null,
-              status: form.status,
-            }),
-          },
-        ),
-        b = await r.json().catch(() => null);
+        isNew ? `${API}/asset-transfer` : `${API}/asset-transfer/${edit}`,
+        {
+          method: isNew ? "POST" : "PATCH",
+          headers: headers(true),
+          body: JSON.stringify({
+            assignedUserId: form.assignedUserId
+              ? Number(form.assignedUserId)
+              : null,
+            assetTag: form.assetTag.trim(),
+            fromLocation: form.fromLocation.trim() || null,
+            toLocation: form.toLocation.trim() || null,
+            requestedBy: form.requestedBy.trim() || null,
+            date: form.date || null,
+            status: form.status,
+          }),
+        },
+      );
+      const b = await r.json().catch(() => null);
       if (!r.ok)
         throw new Error(
           Array.isArray(b?.message) ? b.message.join(", ") : b?.message,
@@ -376,6 +375,7 @@ export default function AssetTransfer() {
   }
 
   async function active(r: Transfer) {
+    if (!canDeactivate) return setError("Deactivate permission is required.");
     const next = !r.isActive;
     if (
       !window.confirm(
@@ -384,13 +384,15 @@ export default function AssetTransfer() {
     )
       return;
     setUpdating(r.id);
+    setError("");
+    setSuccess("");
     try {
       const res = await fetch(`${API}/asset-transfer/${r.id}/status`, {
-          method: "PATCH",
-          headers: headers(true),
-          body: JSON.stringify({ isActive: next }),
-        }),
-        b = await res.json().catch(() => null);
+        method: "PATCH",
+        headers: headers(true),
+        body: JSON.stringify({ isActive: next }),
+      });
+      const b = await res.json().catch(() => null);
       if (!res.ok) throw new Error(b?.message);
       setSuccess(next ? "Transfer activated." : "Transfer deactivated.");
       setView(null);
@@ -403,6 +405,10 @@ export default function AssetTransfer() {
   }
 
   function csv() {
+    if (!canExport) {
+      setError("Export permission is required.");
+      return;
+    }
     const data = [
       [
         "Transfer ID",
@@ -426,12 +432,12 @@ export default function AssetTransfer() {
       ]),
     ];
     const text = data
-        .map((x) =>
-          x.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","),
-        )
-        .join("\n"),
-      url = URL.createObjectURL(new Blob([text], { type: "text/csv" })),
-      a = document.createElement("a");
+      .map((x) =>
+        x.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","),
+      )
+      .join("\n");
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    const a = document.createElement("a");
     a.href = url;
     a.download = "asset-transfers.csv";
     a.click();
@@ -462,40 +468,8 @@ export default function AssetTransfer() {
 
   return (
     <Master>
-      <section className="content transfer-page">
-          <style jsx global>{`
-.transfer-page { --ui-navy:#112e6a; color:#111827; font-size:14px; }
-.transfer-page .transfer-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; }
-.transfer-page .transfer-hero p { color:#64748b; font-size:14px; line-height:1.6; }
-.transfer-page .transfer-stats article { border:1px solid #e5e7eb; border-radius:14px; padding:17px; background:white; }
-.transfer-page .transfer-stats span { font-size:12px; font-weight:600; color:#64748b; }
-.transfer-page .transfer-stats strong { font-size:24px; font-weight:750; }
-.transfer-page .panel { border:1px solid #e5e7eb; border-radius:14px; background:white; overflow:hidden; }
-.transfer-page .panel-head h2,.transfer-page .transfer-toolbar h2 { font-size:19px; font-weight:700; }
-.transfer-page .panel-head p,.transfer-page .transfer-toolbar p { font-size:13px; color:#64748b; }
-.transfer-page .transfer-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
-.transfer-page .transfer-form-grid > * { min-width:0; }
-.transfer-page .transfer-form-grid > :first-child { grid-column:1/-1; width:min(100%,420px); }
-.transfer-page .transfer-form-grid label { min-width:0; display:flex; flex-direction:column; gap:8px; font-size:14px; font-weight:600; }
-.transfer-page .transfer-form-grid input,.transfer-page .transfer-form-grid select,.transfer-page .transfer-toolbar input,.transfer-page .transfer-toolbar select { min-width:0; min-height:44px; box-sizing:border-box; border:1px solid #d1d5db; border-radius:9px; background:white; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
-.transfer-page .transfer-form-grid input,.transfer-page .transfer-form-grid select { width:100%; }
-.transfer-page .transfer-form-grid .transfer-asset-fields { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
-.transfer-page .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
-.transfer-page .btn.primary,.transfer-page .transfer-page-number.active { background:#112e6a; color:white; }
-.transfer-page .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
-.transfer-page .table-wrap table { min-width:1150px; width:100%; table-layout:fixed; }
-.transfer-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; }
-.transfer-page .table-wrap td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; font-weight:400; }
-.transfer-page .table-wrap th:last-child,.transfer-page .table-wrap td:last-child { width:300px; min-width:300px; }
-.transfer-page .table-wrap td:last-child { overflow:visible; }
-.transfer-page .table-wrap td:last-child .table-actions { display:flex; flex-wrap:nowrap; gap:7px; width:max-content; }
-.transfer-page .table-wrap td:last-child .mini-btn { flex:0 0 auto; min-height:34px; padding:7px 10px; white-space:nowrap; font-size:12px; font-weight:600; }
-.transfer-page .transfer-workflow { font-size:11px; font-weight:700; }
-.transfer-page .transfer-dialog { border-radius:17px; }
-.transfer-page .transfer-detail-grid strong,.transfer-page .transfer-route strong { overflow-wrap:anywhere; }
-@media(max-width:700px){ .transfer-page .transfer-form-grid { grid-template-columns:minmax(0,1fr); } .transfer-page .transfer-form-grid > * { grid-column:1/-1 !important; } .transfer-page .transfer-form-grid .transfer-asset-fields { grid-template-columns:minmax(0,1fr); } .transfer-page .transfer-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-`}</style>
-        <header className="transfer-hero">
+      <section className="content transfer-page employees-page">
+        <header className="transfer-hero employee-hero">
           <div>
             <div className="eyebrow">Operations</div>
             <h1>Asset Transfer</h1>
@@ -503,20 +477,28 @@ export default function AssetTransfer() {
           </div>
           <div className="button-row">
             {canExport && (
-              <button className="btn" onClick={csv}>
+              <button className="btn" type="button" onClick={csv}>
                 Export CSV
               </button>
             )}
             {canAdd && !open && (
-              <button className="btn primary" onClick={create}>
+              <button className="btn primary" type="button" onClick={create}>
                 Add New Transfer
               </button>
             )}
           </div>
         </header>
-        {error && <div className="transfer-message error">{error}</div>}
-        {success && <div className="transfer-message success">{success}</div>}
-        <div className="transfer-stats">
+
+        {error && (
+          <div className="transfer-message employee-message error">{error}</div>
+        )}
+        {success && (
+          <div className="transfer-message employee-message success">
+            {success}
+          </div>
+        )}
+
+        <div className="transfer-stats employee-stats">
           <article>
             <span>Total</span>
             <strong>{stats.total}</strong>
@@ -534,10 +516,13 @@ export default function AssetTransfer() {
             <strong>{stats.completed}</strong>
           </article>
         </div>
+
         {view && (
           <div className="transfer-backdrop" onMouseDown={() => setView(null)}>
             <section
               className="transfer-dialog"
+              role="dialog"
+              aria-modal="true"
               onMouseDown={(e) => e.stopPropagation()}
             >
               <header>
@@ -546,7 +531,9 @@ export default function AssetTransfer() {
                   <h2>{view.transferId}</h2>
                   <p>{view.assetTag || "No asset tag"}</p>
                 </div>
-                <button onClick={() => setView(null)}>x</button>
+                <button type="button" onClick={() => setView(null)}>
+                  x
+                </button>
               </header>
               <div className="transfer-route">
                 <div>
@@ -575,12 +562,17 @@ export default function AssetTransfer() {
                 ))}
               </div>
               <footer>
-                <button className="btn" onClick={() => setView(null)}>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setView(null)}
+                >
                   Close
                 </button>
                 {canEdit && (
                   <button
                     className="btn primary"
+                    type="button"
                     disabled={!view.isActive}
                     onClick={() => editRow(view)}
                   >
@@ -591,18 +583,25 @@ export default function AssetTransfer() {
             </section>
           </div>
         )}
+
         {open && (
-          <section className="panel">
-            <div className="panel-head transfer-heading">
+          <section className="panel employee-editor">
+            <div className="panel-head employee-heading">
               <div>
                 <h2>{edit === null ? "Add New Transfer" : "Edit Transfer"}</h2>
                 <p>Enter asset, route, requester, date, and workflow.</p>
               </div>
-              <button onClick={close}>x</button>
+              <button
+                className="employee-close"
+                type="button"
+                onClick={close}
+              >
+                x
+              </button>
             </div>
             <div className="panel-body">
               <form onSubmit={save}>
-                <div className="transfer-form-grid">
+                <div className="transfer-form-grid employee-form-grid">
                   <AssignedUserSelect
                     value={form.assignedUserId}
                     onChange={(assignedUserId) =>
@@ -612,10 +611,10 @@ export default function AssetTransfer() {
                   />
 
                   <div className="transfer-asset-fields">
-                    <label style={FIELD_LABEL_STYLE}>
-                      <span>Asset Category</span>
+                    <div className="employee-field">
+                      <label htmlFor="transfer-category">Asset Category</label>
                       <select
-                        style={FIELD_CONTROL_STYLE}
+                        id="transfer-category"
                         value={selectedCategory}
                         onChange={(e) => handleCategoryChange(e.target.value)}
                       >
@@ -626,12 +625,12 @@ export default function AssetTransfer() {
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </div>
 
-                    <label style={FIELD_LABEL_STYLE}>
-                      <span>Asset Tag</span>
+                    <div className="employee-field">
+                      <label htmlFor="transfer-assetTag">Asset Tag</label>
                       <select
-                        style={FIELD_CONTROL_STYLE}
+                        id="transfer-assetTag"
                         value={form.assetTag}
                         onChange={(e) => handleAssetTagChange(e.target.value)}
                         required
@@ -652,7 +651,7 @@ export default function AssetTransfer() {
                           );
                         })}
                       </select>
-                    </label>
+                    </div>
                   </div>
 
                   {(
@@ -662,33 +661,33 @@ export default function AssetTransfer() {
                       ["requestedBy", "Requested By"],
                     ] as const
                   ).map(([k, l]) => (
-                    <label key={k} style={FIELD_LABEL_STYLE}>
-                      <span>{l}</span>
+                    <div className="employee-field" key={k}>
+                      <label htmlFor={`transfer-${k}`}>{l}</label>
                       <input
-                        style={FIELD_CONTROL_STYLE}
+                        id={`transfer-${k}`}
                         value={form[k]}
                         maxLength={150}
                         onChange={(e) =>
                           setForm((c) => ({ ...c, [k]: e.target.value }))
                         }
                       />
-                    </label>
+                    </div>
                   ))}
-                  <label style={FIELD_LABEL_STYLE}>
-                    <span>Date</span>
+                  <div className="employee-field">
+                    <label htmlFor="transfer-date">Date</label>
                     <input
+                      id="transfer-date"
                       type="date"
-                      style={FIELD_CONTROL_STYLE}
                       value={form.date}
                       onChange={(e) =>
                         setForm((c) => ({ ...c, date: e.target.value }))
                       }
                     />
-                  </label>
-                  <label style={FIELD_LABEL_STYLE}>
-                    <span>Status</span>
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="transfer-status">Status</label>
                     <select
-                      style={FIELD_CONTROL_STYLE}
+                      id="transfer-status"
                       value={form.status}
                       onChange={(e) =>
                         setForm((c) => ({
@@ -698,16 +697,22 @@ export default function AssetTransfer() {
                       }
                     >
                       {statuses.map((x) => (
-                        <option key={x}>{x}</option>
+                        <option key={x} value={x}>
+                          {x}
+                        </option>
                       ))}
                     </select>
-                  </label>
+                  </div>
                 </div>
                 <div className="form-footer">
                   <button className="btn" type="button" onClick={close}>
                     Cancel
                   </button>
-                  <button className="btn primary" disabled={saving}>
+                  <button
+                    className="btn primary"
+                    type="submit"
+                    disabled={saving}
+                  >
                     {saving
                       ? "Saving..."
                       : edit === null
@@ -719,157 +724,170 @@ export default function AssetTransfer() {
             </div>
           </section>
         )}
-        <section className="panel">
-          <div className="transfer-toolbar">
-            <div>
-              <h2>Asset Transfer Records</h2>
-              <p>{visible.length} matching transfers</p>
+
+        {!open && (
+          <section className="panel">
+            <div className="transfer-toolbar employee-toolbar">
+              <div>
+                <h2>Asset Transfer Records</h2>
+                <p>{visible.length} matching transfers</p>
+              </div>
+              <div className="employee-filter-tools">
+                <input
+                  aria-label="Search transfers"
+                  placeholder="Search transfer, asset, requester, or location"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <select
+                  aria-label="Filter by status"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  <option value="">All statuses</option>
+                  {statuses.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div>
-              <input
-                placeholder="Search transfer, asset, requester, or location"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <select
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              >
-                <option value="">All statuses</option>
-                {statuses.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Transfer ID</th>
-                  <th>Asset</th>
-                  <th>From</th>
-                  <th>To</th>
-                  <th>Requested By</th>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td colSpan={8} className="empty-table">
-                      Loading transfers...
-                    </td>
+                    <th>Transfer ID</th>
+                    <th>Asset</th>
+                    <th>From</th>
+                    <th>To</th>
+                    <th>Requested By</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
-                ) : !paged.length ? (
-                  <tr>
-                    <td colSpan={8} className="empty-table">
-                      No transfers found.
-                    </td>
-                  </tr>
-                ) : (
-                  paged.map((r) => (
-                    <tr
-                      key={r.id}
-                      className={r.isActive ? "" : "transfer-inactive-row"}
-                    >
-                      <td>
-                        <strong>{r.transferId}</strong>
-                      </td>
-                      <td>{r.assetTag || "-"}</td>
-                      <td>{r.fromLocation || "-"}</td>
-                      <td>{r.toLocation || "-"}</td>
-                      <td>{r.requestedBy || "-"}</td>
-                      <td>{r.date || "-"}</td>
-                      <td>
-                        <span
-                          className={`transfer-workflow ${r.status.toLowerCase()}`}
-                        >
-                          {r.status}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="table-actions">
-                          <button
-                            className="mini-btn view"
-                            onClick={() => setView(r)}
-                          >
-                            View
-                          </button>
-                          {canEdit && (
-                            <button
-                              className="mini-btn"
-                              disabled={!r.isActive}
-                              onClick={() => editRow(r)}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canDeactivate && (
-                            <button
-                              className={
-                                r.isActive
-                                  ? "mini-btn deactivate"
-                                  : "mini-btn activate"
-                              }
-                              disabled={updating === r.id}
-                              onClick={() => void active(r)}
-                            >
-                              {updating === r.id
-                                ? "Updating..."
-                                : r.isActive
-                                  ? "Deactivate"
-                                  : "Activate"}
-                            </button>
-                          )}
-                        </div>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={8} className="empty-table">
+                        Loading transfers...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {visible.length > SIZE && (
-            <footer className="transfer-pagination">
-              <p>
-                Showing {start + 1} to {Math.min(start + SIZE, visible.length)}{" "}
-                of {visible.length}
-              </p>
-              <div>
-                <button
-                  className="btn"
-                  disabled={safe === 1}
-                  onClick={() => setPage(safe - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+                  ) : !paged.length ? (
+                    <tr>
+                      <td colSpan={8} className="empty-table">
+                        No transfers found.
+                      </td>
+                    </tr>
+                  ) : (
+                    paged.map((r) => (
+                      <tr
+                        key={r.id}
+                        className={r.isActive ? "" : "transfer-inactive-row"}
+                      >
+                        <td>
+                          <strong>{r.transferId}</strong>
+                        </td>
+                        <td>{r.assetTag || "-"}</td>
+                        <td>{r.fromLocation || "-"}</td>
+                        <td>{r.toLocation || "-"}</td>
+                        <td>{r.requestedBy || "-"}</td>
+                        <td>{r.date || "-"}</td>
+                        <td>
+                          <span
+                            className={`transfer-workflow ${r.status.toLowerCase()}`}
+                          >
+                            {r.status}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              className="mini-btn view"
+                              type="button"
+                              onClick={() => setView(r)}
+                            >
+                              View
+                            </button>
+                            {canEdit && (
+                              <button
+                                className="mini-btn"
+                                type="button"
+                                disabled={!r.isActive}
+                                onClick={() => editRow(r)}
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {canDeactivate && (
+                              <button
+                                className={
+                                  r.isActive
+                                    ? "mini-btn deactivate"
+                                    : "mini-btn activate"
+                                }
+                                type="button"
+                                disabled={updating === r.id}
+                                onClick={() => void active(r)}
+                              >
+                                {updating === r.id
+                                  ? "Updating..."
+                                  : r.isActive
+                                    ? "Deactivate"
+                                    : "Activate"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {visible.length > SIZE && (
+              <footer className="transfer-pagination employee-pagination">
+                <p>
+                  Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
+                  {visible.length}
+                </p>
+                <div>
                   <button
-                    className={
-                      n === safe
-                        ? "transfer-page-number active"
-                        : "transfer-page-number"
-                    }
-                    key={n}
-                    onClick={() => setPage(n)}
+                    className="btn"
+                    type="button"
+                    disabled={safe === 1}
+                    onClick={() => setPage(safe - 1)}
                   >
-                    {n}
+                    Previous
                   </button>
-                ))}
-                <button
-                  className="btn"
-                  disabled={safe === pages}
-                  onClick={() => setPage(safe + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </footer>
-          )}
-        </section>
+                  {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+                    <button
+                      className={
+                        n === safe
+                          ? "transfer-page-number employee-page active"
+                          : "transfer-page-number employee-page"
+                      }
+                      type="button"
+                      key={n}
+                      onClick={() => setPage(n)}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={safe === pages}
+                    onClick={() => setPage(safe + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </footer>
+            )}
+          </section>
+        )}
       </section>
     </Master>
   );

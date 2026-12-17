@@ -161,7 +161,6 @@ export class MaintenanceCenterService {
       }
       await manager.getRepository(MaintenanceRecord).update(id, {
         ...(assignedUserId !== undefined ? { assignedUserId } : {}),
-
         ...(dto.type !== undefined ? { type: dto.type.trim() } : {}),
         ...(dto.date !== undefined ? { date: dto.date } : {}),
         ...(dto.technician !== undefined ? { technician: this.text(dto.technician) } : {}),

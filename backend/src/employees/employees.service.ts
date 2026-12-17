@@ -45,20 +45,19 @@ export class EmployeesService {
     ipAddress: string | null,
   ): Promise<Employee> {
     await this.ensureEmailUnique(dto.email ?? null);
+    await this.ensureStaffCodeUnique(dto.staffCode ?? null);
 
+    const customStaffCode = this.text(dto.staffCode);
     const assignedUserId = await this.scope.activeAssignee(
       dto.assignedUserId ?? actorId,
     );
     const saved = await this.employeesRepository.manager.transaction(
       async (manager) => {
-        // staff_code is currently NOT NULL and UNIQUE. A temporary unique value
-        // lets PostgreSQL create the numeric primary key first. The final code
-        // then comes directly from that database-generated id.
         const temporaryStaffCode = `TMP-${randomUUID()}`;
         const created = await manager.save(
           Employee,
           manager.create(Employee, {
-            staffCode: temporaryStaffCode,
+            staffCode: customStaffCode ?? temporaryStaffCode,
             fullName: dto.fullName.trim().replace(/\s+/g, ' '),
             department: this.text(dto.department),
             email: this.email(dto.email),
@@ -71,8 +70,12 @@ export class EmployeesService {
           }),
         );
 
-        created.staffCode = this.staffCode(created.id);
-        return manager.save(Employee, created);
+        if (!customStaffCode) {
+          created.staffCode = this.staffCode(created.id);
+          return manager.save(Employee, created);
+        }
+
+        return created;
       },
     );
 
@@ -103,12 +106,21 @@ export class EmployeesService {
       dto.email === undefined ? existing.email : dto.email,
       id,
     );
+    if (dto.staffCode !== undefined) {
+      await this.ensureStaffCodeUnique(dto.staffCode, id);
+    }
 
     const changes: Partial<Employee> = {};
     if (dto.assignedUserId !== undefined)
       changes.assignedUserId = await this.scope.activeAssignee(
         dto.assignedUserId,
       );
+    if (dto.staffCode !== undefined) {
+      const normalizedCode = this.text(dto.staffCode);
+      if (normalizedCode) {
+        changes.staffCode = normalizedCode;
+      }
+    }
     if (dto.fullName !== undefined) {
       changes.fullName = dto.fullName.trim().replace(/\s+/g, ' ');
     }
@@ -171,6 +183,28 @@ export class EmployeesService {
     return `EMP-${String(id).padStart(6, '0')}`;
   }
 
+  private async ensureStaffCodeUnique(
+    staffCode: string | null | undefined,
+    excludedId?: number,
+  ): Promise<void> {
+    const normalizedCode = this.text(staffCode);
+    if (!normalizedCode) return;
+
+    const query = this.employeesRepository
+      .createQueryBuilder('employee')
+      .where('LOWER(employee.staffCode) = LOWER(:staffCode)', {
+        staffCode: normalizedCode,
+      });
+
+    if (excludedId) {
+      query.andWhere('employee.id != :excludedId', { excludedId });
+    }
+
+    if (await query.getOne()) {
+      throw new ConflictException('Employee ID already exists.');
+    }
+  }
+
   private async ensureEmailUnique(
     email: string | null | undefined,
     excludedId?: number,
@@ -203,4 +237,3 @@ export class EmployeesService {
     return normalized ? normalized : null;
   }
 }
-

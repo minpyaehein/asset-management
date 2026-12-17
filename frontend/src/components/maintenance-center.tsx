@@ -80,10 +80,19 @@ const makeForm = (): FormState => ({
 
 function maintenanceStatusClass(value: string | null | undefined): string {
   const v = (value ?? "").trim().toLowerCase();
-  return v === "in progress" ? "in-progress" : ["scheduled", "completed", "cancelled"].includes(v) ? v : "unknown";
+  return v === "in progress"
+    ? "in-progress"
+    : ["scheduled", "completed", "cancelled"].includes(v)
+      ? v
+      : "unknown";
 }
 function isOpenMaintenance(row: Row): boolean {
-  return row.isActive && !["completed", "cancelled", "canceled"].includes((row.status ?? "").trim().toLowerCase());
+  return (
+    row.isActive &&
+    !["completed", "cancelled", "canceled"].includes(
+      (row.status ?? "").trim().toLowerCase(),
+    )
+  );
 }
 function normalizeCategory(category?: string | null) {
   return category?.trim() || "";
@@ -201,7 +210,8 @@ export default function MaintenanceCenter() {
         throw new Error(body?.message ?? "Unable to load maintenance records.");
       }
 
-      setRows(Array.isArray(body) ? body : []);
+      const loaded = Array.isArray(body) ? (body as Row[]) : [];
+      setRows(loaded);
       setAssets(
         Array.isArray(assetBody)
           ? (assetBody as Asset[]).filter(
@@ -209,6 +219,9 @@ export default function MaintenanceCenter() {
                 asset.status !== "Inactive" && asset.status !== "Retired",
             )
           : [],
+      );
+      setPage((currentPage) =>
+        Math.min(currentPage, Math.max(1, Math.ceil(loaded.length / PAGE_SIZE))),
       );
     } catch (value) {
       setError(
@@ -232,6 +245,11 @@ export default function MaintenanceCenter() {
   }, [accessLoading, canView, loadData]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPage(1);
+  }, [search, filter]);
+
+  useEffect(() => {
     if (!form.assetTag || selectedCategory) return;
     const match = assets.find((a) => a.assetTag === form.assetTag);
     const cat = normalizeCategory(match?.category);
@@ -249,9 +267,16 @@ export default function MaintenanceCenter() {
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
-    if (!selectedCategory) return assets;
-    return assets.filter(
-      (asset) => normalizeCategory(asset.category) === selectedCategory,
+    const list = selectedCategory
+      ? assets.filter(
+          (asset) => normalizeCategory(asset.category) === selectedCategory,
+        )
+      : assets;
+    return [...list].sort((a, b) =>
+      a.assetTag.localeCompare(b.assetTag, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
     );
   }, [assets, selectedCategory]);
 
@@ -286,6 +311,8 @@ export default function MaintenanceCenter() {
   const currentPage = Math.min(page, totalPages);
   const start = (currentPage - 1) * PAGE_SIZE;
   const pageRows = visible.slice(start, start + PAGE_SIZE);
+  const firstVisibleRecord = visible.length ? start + 1 : 0;
+  const lastVisibleRecord = Math.min(start + PAGE_SIZE, visible.length);
   const filterOptions = [
     ...new Set(
       rows.flatMap((row) => [row.type, row.status].filter(Boolean) as string[]),
@@ -315,6 +342,7 @@ export default function MaintenanceCenter() {
   function openCreate() {
     if (!canAdd) return setError("Add permission is required.");
     setError("");
+    setSuccess("");
     setForm(makeForm());
     setSelectedCategory("");
     setEditingId(null);
@@ -322,7 +350,8 @@ export default function MaintenanceCenter() {
   }
 
   function openEdit(row: Row) {
-    if (!canEdit || !row.isActive) return;
+    if (!canEdit) return setError("Edit permission is required.");
+    if (!row.isActive) return;
     const match = assets.find((a) => a.assetTag === row.assetTag);
     setSelectedCategory(normalizeCategory(match?.category));
     setForm({
@@ -338,6 +367,8 @@ export default function MaintenanceCenter() {
     });
     setEditingId(row.id);
     setViewing(null);
+    setError("");
+    setSuccess("");
     setView("create");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -352,20 +383,34 @@ export default function MaintenanceCenter() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!userId) return;
+    const creating = editingId === null;
+    if (creating && !canAdd) return setError("Add permission is required.");
+    if (!creating && !canEdit) return setError("Edit permission is required.");
     if (!form.assetTag || !form.date) {
       setError("Asset Tag and Date are required.");
       return;
     }
 
-    if (!["completed", "cancelled", "canceled"].includes(form.status.trim().toLowerCase()) &&
-        rows.some(row => row.id !== editingId && row.assetTag.trim().toLowerCase() === form.assetTag.trim().toLowerCase() && isOpenMaintenance(row))) {
-      setError("This asset already has an open maintenance record. Complete or cancel it first.");
+    if (
+      !["completed", "cancelled", "canceled"].includes(
+        form.status.trim().toLowerCase(),
+      ) &&
+      rows.some(
+        (row) =>
+          row.id !== editingId &&
+          row.assetTag.trim().toLowerCase() ===
+            form.assetTag.trim().toLowerCase() &&
+          isOpenMaintenance(row),
+      )
+    ) {
+      setError(
+        "This asset already has an open maintenance record. Complete or cancel it first.",
+      );
       return;
     }
     setSaving(true);
     setError("");
     setSuccess("");
-    const creating = editingId === null;
 
     try {
       const response = await fetch(
@@ -418,7 +463,9 @@ export default function MaintenanceCenter() {
   }
 
   async function toggle(row: Row) {
-    if (!userId || !canDeactivate) return;
+    if (!userId || !canDeactivate) {
+      return setError("Deactivate permission is required.");
+    }
     const next = !row.isActive;
     if (
       !window.confirm(
@@ -429,6 +476,8 @@ export default function MaintenanceCenter() {
     }
 
     setUpdatingId(row.id);
+    setError("");
+    setSuccess("");
     try {
       const response = await fetch(
         `${API_URL}/maintenance-center/${row.id}/active`,
@@ -521,52 +570,8 @@ export default function MaintenanceCenter() {
 
   return (
     <Master>
-      <section className="content maintenance-page">
-          <style jsx global>{`
-.maintenance-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
-.maintenance-page .maintenance-status-badge { display:inline-flex; padding:5px 10px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
-.maintenance-page .maintenance-status-badge.scheduled { background:#dbeafe; color:#1d4ed8; }
-.maintenance-page .maintenance-status-badge.in-progress { background:#fef3c7; color:#92400e; }
-.maintenance-page .maintenance-status-badge.completed { background:#dcfce7; color:#166534; }
-.maintenance-page .maintenance-status-badge.cancelled { background:#fee2e2; color:#991b1b; }
-.maintenance-page .maintenance-status-badge.unknown { background:#f1f5f9; color:#475569; }
-.maintenance-page .maintenance-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
-.maintenance-page .maintenance-hero p { font-size:14px; line-height:1.6; color:#64748b; }
-.maintenance-page .maintenance-stats article { padding:17px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
-.maintenance-page .maintenance-stats span { font-size:12px; color:#64748b; font-weight:600; }
-.maintenance-page .maintenance-stats strong { font-size:24px; font-weight:750; color:#111827; }
-.maintenance-page .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
-.maintenance-page .panel-head h2, .maintenance-page .maintenance-toolbar h2 { font-size:19px; font-weight:750; color:#111827; }
-.maintenance-page .panel-head p, .maintenance-page .maintenance-toolbar p { font-size:13px; color:#64748b; }
-.maintenance-page .maintenance-form-grid label { font-size:14px; font-weight:650; color:#111827; }
-.maintenance-page .maintenance-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
-.maintenance-page .maintenance-form-grid > * { min-width:0; }
-.maintenance-page .maintenance-form-grid > :first-child { grid-column:1/-1; width:100%; }
-.maintenance-page .maintenance-form-grid label { display:flex; flex-direction:column; gap:8px; min-width:0; font-weight:600; }
-.maintenance-page .maintenance-form-grid input, .maintenance-page .maintenance-form-grid select, .maintenance-page .maintenance-form-grid textarea { width:100%; box-sizing:border-box; font-weight:500; }
-.maintenance-page .maintenance-form-grid .maintenance-asset-fields { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; min-width:0; }
-.maintenance-page .maintenance-form-grid .wide { grid-column:1/-1; }
-.maintenance-page .maintenance-form-grid textarea { width:100%; }
-.maintenance-page .table-wrap th:last-child, .maintenance-page .table-wrap td:last-child { width:300px; min-width:300px; }
-.maintenance-page .table-wrap td:last-child .table-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:7px; width:max-content; }
-.maintenance-page .table-wrap td:last-child .mini-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-width:55px; min-height:34px; padding:7px 10px; white-space:nowrap; font-size:12px; font-weight:600; }
-@media(max-width:700px) { .maintenance-page .maintenance-form-grid { grid-template-columns:minmax(0,1fr); } .maintenance-page .maintenance-form-grid > * { grid-column:1/-1 !important; } .maintenance-page .maintenance-form-grid .maintenance-asset-fields { grid-template-columns:minmax(0,1fr); } }
-
-.maintenance-page .maintenance-form-grid input, .maintenance-page .maintenance-form-grid select, .maintenance-page .maintenance-form-grid textarea, .maintenance-page .maintenance-toolbar input, .maintenance-page .maintenance-toolbar select { min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; padding:10px 12px; }
-.maintenance-page .maintenance-form-grid textarea { min-height:110px; resize:vertical; }
-.maintenance-page .table-wrap { width:100%; overflow-x:auto; }
-.maintenance-page .table-wrap table { width:100%; min-width:1100px; table-layout:fixed; }
-.maintenance-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
-.maintenance-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
-.maintenance-page .table-wrap td:last-child { overflow:visible; width:205px; }
-.maintenance-page .maintenance-modal { max-width:min(850px,95vw); border-radius:17px; }
-.maintenance-page .maintenance-detail-grid strong { overflow-wrap:anywhere; }
-.maintenance-page .btn { min-height:40px; border-radius:9px; font-weight:650; }
-.maintenance-page .btn.primary, .maintenance-page .maintenance-page-number.active { background:var(--ui-navy); color:#fff; }
-.maintenance-page button:focus-visible, .maintenance-page input:focus-visible, .maintenance-page select:focus-visible, .maintenance-page textarea:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
-@media(max-width:650px){ .maintenance-page .maintenance-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .maintenance-page .maintenance-toolbar { flex-direction:column; align-items:stretch; } }
-`}</style>
-        <header className="maintenance-hero">
+      <section className="content maintenance-page employees-page">
+        <header className="maintenance-hero employee-hero">
           <div>
             <div className="eyebrow">Maintenance workspace</div>
             <h1>Maintenance Center</h1>
@@ -586,9 +591,15 @@ export default function MaintenanceCenter() {
           </div>
         </header>
 
-        {error && <div className="maintenance-message error">{error}</div>}
+        {error && (
+          <div className="maintenance-message employee-message error">
+            {error}
+          </div>
+        )}
         {success && (
-          <div className="maintenance-message success">{success}</div>
+          <div className="maintenance-message employee-message success">
+            {success}
+          </div>
         )}
 
         {viewing && (
@@ -598,6 +609,8 @@ export default function MaintenanceCenter() {
           >
             <section
               className="maintenance-modal"
+              role="dialog"
+              aria-modal="true"
               onMouseDown={(event) => event.stopPropagation()}
             >
               <header>
@@ -630,7 +643,17 @@ export default function MaintenanceCenter() {
                 ].map(([label, value]) => (
                   <div key={label}>
                     <span>{label}</span>
-                    <strong>{label === "Status" ? <span className={`maintenance-status-badge ${maintenanceStatusClass(viewing.status)}`}>{value}</span> : value}</strong>
+                    <strong>
+                      {label === "Status" ? (
+                        <span
+                          className={`maintenance-status-badge ${maintenanceStatusClass(viewing.status)}`}
+                        >
+                          {value}
+                        </span>
+                      ) : (
+                        value
+                      )}
+                    </strong>
                   </div>
                 ))}
                 <div className="wide">
@@ -662,8 +685,8 @@ export default function MaintenanceCenter() {
         )}
 
         {view === "create" ? (
-          <section className="panel">
-            <div className="panel-head maintenance-editor-head">
+          <section className="panel employee-editor">
+            <div className="panel-head employee-heading maintenance-editor-head">
               <div>
                 <h2>
                   {editingId === null
@@ -675,13 +698,18 @@ export default function MaintenanceCenter() {
                   information.
                 </p>
               </div>
-              <button type="button" onClick={closeForm} aria-label="Close">
+              <button
+                className="employee-close"
+                type="button"
+                onClick={closeForm}
+                aria-label="Close"
+              >
                 x
               </button>
             </div>
             <div className="panel-body">
               <form onSubmit={save}>
-                <div className="maintenance-form-grid">
+                <div className="maintenance-form-grid employee-form-grid">
                   <AssignedUserSelect
                     value={form.assignedUserId}
                     onChange={(assignedUserId) =>
@@ -691,9 +719,12 @@ export default function MaintenanceCenter() {
                   />
 
                   <div className="maintenance-asset-fields">
-                    <label>
-                      Asset Category
+                    <div className="employee-field">
+                      <label htmlFor="maintenance-category">
+                        Asset Category
+                      </label>
                       <select
+                        id="maintenance-category"
                         value={selectedCategory}
                         onChange={(event) =>
                           handleCategoryChange(event.target.value)
@@ -706,11 +737,12 @@ export default function MaintenanceCenter() {
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </div>
 
-                    <label>
-                      Asset Tag
+                    <div className="employee-field">
+                      <label htmlFor="maintenance-assetTag">Asset Tag</label>
                       <select
+                        id="maintenance-assetTag"
                         value={form.assetTag}
                         onChange={(event) =>
                           handleAssetTagChange(event.target.value)
@@ -733,12 +765,13 @@ export default function MaintenanceCenter() {
                           );
                         })}
                       </select>
-                    </label>
+                    </div>
                   </div>
 
-                  <label>
-                    Maintenance Type
+                  <div className="employee-field">
+                    <label htmlFor="maintenance-type">Maintenance Type</label>
                     <select
+                      id="maintenance-type"
                       value={form.type}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -749,14 +782,17 @@ export default function MaintenanceCenter() {
                     >
                       {["Preventive", "Inspection", "Repair", "Upgrade"].map(
                         (value) => (
-                          <option key={value}>{value}</option>
+                          <option key={value} value={value}>
+                            {value}
+                          </option>
                         ),
                       )}
                     </select>
-                  </label>
-                  <label>
-                    Date
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="maintenance-date">Date</label>
                     <input
+                      id="maintenance-date"
                       type="date"
                       value={form.date}
                       onChange={(event) =>
@@ -767,10 +803,12 @@ export default function MaintenanceCenter() {
                       }
                       required
                     />
-                  </label>
-                  <label>
-                    Technician
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="maintenance-technician">Technician</label>
                     <input
+                      id="maintenance-technician"
+                      type="text"
                       value={form.technician}
                       maxLength={150}
                       onChange={(event) =>
@@ -780,10 +818,11 @@ export default function MaintenanceCenter() {
                         }))
                       }
                     />
-                  </label>
-                  <label>
-                    Status
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="maintenance-status">Status</label>
                     <select
+                      id="maintenance-status"
                       value={form.status}
                       onChange={(event) =>
                         setForm((current) => ({
@@ -792,15 +831,16 @@ export default function MaintenanceCenter() {
                         }))
                       }
                     >
-                      <option>Scheduled</option>
-                      <option>In Progress</option>
-                      <option>Completed</option>
-                      <option>Cancelled</option>
+                      <option value="Scheduled">Scheduled</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Completed">Completed</option>
+                      <option value="Cancelled">Cancelled</option>
                     </select>
-                  </label>
-                  <label>
-                    Cost
+                  </div>
+                  <div className="employee-field">
+                    <label htmlFor="maintenance-cost">Cost</label>
                     <input
+                      id="maintenance-cost"
                       type="number"
                       min="0"
                       step="0.01"
@@ -812,10 +852,11 @@ export default function MaintenanceCenter() {
                         }))
                       }
                     />
-                  </label>
-                  <label className="wide">
-                    Details
+                  </div>
+                  <div className="employee-field wide">
+                    <label htmlFor="maintenance-detail">Details</label>
                     <textarea
+                      id="maintenance-detail"
                       rows={4}
                       maxLength={2000}
                       value={form.detail}
@@ -826,13 +867,17 @@ export default function MaintenanceCenter() {
                         }))
                       }
                     />
-                  </label>
+                  </div>
                 </div>
                 <div className="form-footer">
                   <button className="btn" type="button" onClick={closeForm}>
                     Cancel
                   </button>
-                  <button className="btn primary" disabled={saving}>
+                  <button
+                    className="btn primary"
+                    type="submit"
+                    disabled={saving}
+                  >
                     {saving
                       ? "Saving..."
                       : editingId === null
@@ -845,7 +890,7 @@ export default function MaintenanceCenter() {
           </section>
         ) : (
           <>
-            <div className="maintenance-stats">
+            <div className="maintenance-stats employee-stats">
               <article>
                 <span>Total</span>
                 <strong>{statistics.total}</strong>
@@ -865,30 +910,28 @@ export default function MaintenanceCenter() {
             </div>
 
             <section className="panel">
-              <div className="maintenance-toolbar">
+              <div className="maintenance-toolbar employee-toolbar">
                 <div>
                   <h2>Maintenance</h2>
                   <p>{visible.length} matching records</p>
                 </div>
-                <div>
+                <div className="employee-filter-tools">
                   <input
+                    aria-label="Search maintenance records"
                     placeholder="Search records"
                     value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setPage(1);
-                    }}
+                    onChange={(event) => setSearch(event.target.value)}
                   />
                   <select
+                    aria-label="Filter by type or status"
                     value={filter}
-                    onChange={(event) => {
-                      setFilter(event.target.value);
-                      setPage(1);
-                    }}
+                    onChange={(event) => setFilter(event.target.value)}
                   >
                     <option value="">All types and statuses</option>
                     {filterOptions.map((value) => (
-                      <option key={value}>{value}</option>
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -933,7 +976,13 @@ export default function MaintenanceCenter() {
                           <td>{row.type}</td>
                           <td>{row.date}</td>
                           <td>{row.technician || "-"}</td>
-                          <td><span className={`maintenance-status-badge ${maintenanceStatusClass(row.status)}`}>{row.status || "Unknown"}</span></td>
+                          <td>
+                            <span
+                              className={`maintenance-status-badge ${maintenanceStatusClass(row.status)}`}
+                            >
+                              {row.status || "Unknown"}
+                            </span>
+                          </td>
                           <td>{row.detail || "-"}</td>
                           <td>
                             <div className="table-actions">
@@ -981,10 +1030,9 @@ export default function MaintenanceCenter() {
                 </table>
               </div>
               {visible.length > PAGE_SIZE && (
-                <footer className="maintenance-pagination">
+                <footer className="maintenance-pagination employee-pagination">
                   <p>
-                    Showing {start + 1} to{" "}
-                    {Math.min(start + PAGE_SIZE, visible.length)} of{" "}
+                    Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
                     {visible.length}
                   </p>
                   <div>
@@ -1003,8 +1051,8 @@ export default function MaintenanceCenter() {
                       <button
                         className={
                           number === currentPage
-                            ? "maintenance-page-number active"
-                            : "maintenance-page-number"
+                            ? "maintenance-page-number employee-page active"
+                            : "maintenance-page-number employee-page"
                         }
                         type="button"
                         key={number}

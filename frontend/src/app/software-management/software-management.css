@@ -16,15 +16,8 @@
   flex: 1;
 }
 
-.software-hero > .btn {
-  min-height: 40px;
-  flex: 0 0 auto;
-  padding: 0 15px;
-  white-space: nowrap;
-}
-
 .software-hero h1 {
-  margin: 5px 0;
+  margin: 5px 0 7px;
 }
 
 .software-hero p {
@@ -32,25 +25,34 @@
   color: var(--sw-muted);
 }
 
+.software-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
 .software-message {
   padding: 12px 14px;
-  margin-bottom: 15px;
+  margin-bottom: 16px;
   border-radius: 10px;
 }
 
 .software-message.error {
+  border: 1px solid #fecaca;
   background: #fef2f2;
   color: #991b1b;
 }
 
 .software-message.success {
+  border: 1px solid #bbf7d0;
   background: #f0fdf4;
   color: #166534;
 }
 
 .software-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }
@@ -60,41 +62,71 @@
   border: 1px solid var(--sw-border);
   border-radius: 14px;
   background: #fff;
+  box-shadow: 0 5px 18px rgba(15, 23, 42, 0.04);
 }
 
 .software-stats span {
   display: block;
+  margin-bottom: 7px;
   color: var(--sw-muted);
   font-size: 12px;
 }
 
 .software-stats strong {
   display: block;
-  margin-top: 7px;
-  font-size: 24px;
+  font-size: 25px;
 }
 
 .software-form-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 
-.software-form-grid label {
+.software-asset-pair {
   display: grid;
-  gap: 7px;
-  font-weight: 700;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  grid-column: 1 / -1;
+}
+
+.software-notes-field {
+  grid-column: 1 / -1;
 }
 
 .software-form-grid input,
 .software-form-grid select,
 .software-toolbar input,
 .software-toolbar select {
-  height: 42px;
+  width: 100%;
+  min-height: 42px;
   padding: 0 11px;
   border: 1px solid #d1d5db;
   border-radius: 9px;
   background: #fff;
+  color: #111827;
+}
+
+.software-form-grid input.input-invalid,
+.software-form-grid select.input-invalid {
+  border-color: #dc2626;
+  outline-color: #dc2626;
+  background-color: #fff7f7;
+}
+
+.software-form-grid input.input-invalid:focus,
+.software-form-grid select.input-invalid:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 15%);
+}
+
+.field-error {
+  display: block;
+  margin-top: 4px;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
 }
 
 .software-toolbar {
@@ -122,39 +154,54 @@
 }
 
 .software-toolbar input {
-  width: 320px;
+  width: min(330px, 34vw);
 }
 
 .software-toolbar select {
-  width: 170px;
+  width: 155px;
 }
 
 .software-status {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 5px 8px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .software-status.active {
-  background: #dcfce7;
+  background-color: #dcfce7;
   color: #166534;
 }
 
+.software-status.expiring-soon {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.software-status.expired {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
 .software-status.inactive {
-  background: #fee2e2;
+  background-color: #fee2e2;
   color: #991b1b;
 }
 
 .software-inactive-row {
-  opacity: 0.62;
+  opacity: 0.65;
 }
 
 .software-pagination {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 14px;
   padding: 14px 18px;
 }
 
@@ -175,9 +222,11 @@
   border: 1px solid #d1d5db;
   border-radius: 9px;
   background: #fff;
+  cursor: pointer;
 }
 
 .software-page-number.active {
+  border-color: #112e6a;
   background: #112e6a;
   color: #fff;
 }
@@ -190,6 +239,7 @@
   place-items: center;
   padding: 20px;
   background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(2px);
 }
 
 .software-detail-dialog {
@@ -199,26 +249,35 @@
   padding: 22px;
   border-radius: 17px;
   background: #fff;
+  box-shadow: 0 26px 80px rgba(0, 0, 0, 0.3);
 }
 
 .software-detail-dialog header {
   display: flex;
   justify-content: space-between;
+  gap: 20px;
 }
 
 .software-detail-dialog header button {
   border: 0;
   background: transparent;
   font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.software-detail-dialog header h2 {
+  margin: 4px 0;
 }
 
 .software-detail-dialog header p {
+  margin: 0;
   color: var(--sw-muted);
 }
 
 .software-detail-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 18px 0;
 }
@@ -230,7 +289,7 @@
 }
 
 .software-detail-grid .wide {
-  grid-column: 1/-1;
+  grid-column: 1 / -1;
 }
 
 .software-detail-grid span {
@@ -238,6 +297,7 @@
   margin-bottom: 5px;
   color: var(--sw-muted);
   font-size: 11px;
+  text-transform: uppercase;
 }
 
 .software-detail-dialog footer {
@@ -256,7 +316,14 @@
   background: #fff;
 }
 
-@media (max-width: 900px) {
+.btn:disabled,
+.mini-btn:disabled,
+.software-page-number:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 1000px) {
   .software-stats {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -275,17 +342,28 @@
   }
 }
 
-@media (max-width: 650px) {
+@media (max-width: 720px) {
   .software-hero {
     flex-direction: column;
   }
 
+  .software-hero-actions {
+    width: 100%;
+  }
+
+  .software-hero-actions .btn {
+    flex: 1;
+  }
+
   .software-stats,
   .software-form-grid,
+  .software-asset-pair,
   .software-detail-grid {
     grid-template-columns: 1fr;
   }
 
+  .software-asset-pair,
+  .software-notes-field,
   .software-detail-grid .wide {
     grid-column: auto;
   }
@@ -303,155 +381,13 @@
     flex-direction: column;
     gap: 12px;
   }
-}
-/* Add these rules to the stylesheet already used by software-management.tsx. */
-.software-form-grid label {
-  display: flex;
-  flex-direction: column;
-}
 
-.software-form-grid input.input-invalid,
-.software-form-grid select.input-invalid {
-  border-color: #dc2626;
-  outline-color: #dc2626;
-  background-color: #fff7f7;
-}
-
-.software-form-grid input.input-invalid:focus,
-.software-form-grid select.input-invalid:focus {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 3px rgb(220 38 38 / 15%);
-}
-
-.field-error {
-  display: block;
-  margin-top: 6px;
-  color: #dc2626;
-  font-size: 0.8rem;
-  font-weight: 500;
-  line-height: 1.35;
-}
-
-@media (prefers-color-scheme: dark) {
-  .software-form-grid input.input-invalid,
-  .software-form-grid select.input-invalid {
-    background-color: rgb(127 29 29 / 18%);
+  .software-pagination > div {
+    max-width: 100%;
+    overflow: auto;
   }
 
-  .field-error {
-    color: #fca5a5;
-  }
-}
-
-/* Final warranty and record status palette */
-.software-status {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 5px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.software-status.active {
-  background-color: #dcfce7;
-  color: #166534;
-  border: 1px solid #86efac;
-}
-
-.software-status.expiring-soon {
-  background-color: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
-}
-
-.software-status.expired {
-  background-color: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fca5a5;
-}
-
-.software-status.inactive {
-  background-color: #e2e8f0;
-  color: #475569;
-  border: 1px solid #cbd5e1;
-}
-
-/* =========================================
-   Software Management Table Improvements
-   ========================================= */
-
-/* Allow horizontal scrolling */
-.software-page .table-wrap {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-/* Keep enough space for column headers */
-.software-page .table-wrap table {
-  width: 100%;
-  min-width: 1100px;
-  table-layout: auto;
-}
-
-/* Always show complete column headers */
-.software-page .table-wrap table thead th {
-  white-space: normal !important;
-  overflow: visible !important;
-  text-overflow: clip !important;
-
-  overflow-wrap: normal;
-  word-break: normal;
-
-  min-width: 110px;
-  padding: 12px 14px;
-  vertical-align: middle;
-}
-
-/* Hide long text in data cells only */
-.software-page .table-wrap table tbody td {
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Keep action buttons visible */
-.software-page .table-wrap table tbody td:last-child {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: nowrap;
-  min-width: 180px;
-}
-
-/* Keep status badges visible */
-.software-page .software-status {
-  white-space: nowrap;
-  overflow: visible;
-}
-
-/* Smaller screens */
-@media (max-width: 900px) {
-  .software-page .table-wrap table {
-    min-width: 1000px;
-  }
-}
-
-.software-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
-}
-@media (max-width: 650px) {
-  .software-hero-actions {
-    width: 100%;
-  }
-  .software-hero-actions .btn {
-    flex: 1;
+  .software-detail-dialog {
+    padding: 16px;
   }
 }

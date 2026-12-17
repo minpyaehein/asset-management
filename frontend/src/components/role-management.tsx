@@ -5,7 +5,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useState} from "react";
+  useState,
+} from "react";
 import Master from "./master";
 
 type AccessLevel = "Own Only" | "Assigned" | "All";
@@ -61,13 +62,15 @@ const permissionKeys: PermissionKey[] = [
   "canAdd",
   "canEdit",
   "canDeactivate",
-  "canExport"];
+  "canExport",
+];
 const permissionLabels: Record<PermissionKey, string> = {
   canView: "View",
   canAdd: "Add",
   canEdit: "Edit",
   canDeactivate: "Deactivate",
-  canExport: "Export"};
+  canExport: "Export",
+};
 const modules = [
   "Dashboard",
   "Assets & Hardware",
@@ -81,7 +84,8 @@ const modules = [
   "Notifications",
   "Audit Logs",
   "User Management",
-  "Role Management"];
+  "Role Management",
+];
 
 function getSessionUserId() {
   const value = Number(
@@ -91,6 +95,7 @@ function getSessionUserId() {
   );
   return Number.isFinite(value) && value > 0 ? value : null;
 }
+
 function emptyPermission(module: string): Permission {
   return {
     module,
@@ -99,14 +104,18 @@ function emptyPermission(module: string): Permission {
     canAdd: false,
     canEdit: false,
     canDeactivate: false,
-    canExport: false};
+    canExport: false,
+  };
 }
+
 function createEmptyForm(): RoleForm {
   return {
     name: "",
     description: "",
-    permissions: modules.map(emptyPermission)};
+    permissions: modules.map(emptyPermission),
+  };
 }
+
 function keysForModule(moduleName: string): PermissionKey[] {
   if (["Dashboard", "Notifications", "Audit Logs"].includes(moduleName))
     return ["canView"];
@@ -115,13 +124,17 @@ function keysForModule(moduleName: string): PermissionKey[] {
   if (moduleName === "Reports & Analytics") return ["canView", "canExport"];
   return permissionKeys;
 }
+
 function labelForPermission(moduleName: string, key: PermissionKey) {
   if (moduleName === "Check-in / Check-out" && key === "canAdd")
     return "Check In";
   if (moduleName === "Check-in / Check-out" && key === "canEdit")
     return "Check Out";
+  if (moduleName === "Assets & Hardware" && key === "canDeactivate")
+    return "Retire";
   return permissionLabels[key];
 }
+
 function normalizePermission(permission: Permission): Permission {
   const allowed = new Set(keysForModule(permission.module));
   return {
@@ -130,20 +143,25 @@ function normalizePermission(permission: Permission): Permission {
     canAdd: allowed.has("canAdd") && permission.canAdd,
     canEdit: allowed.has("canEdit") && permission.canEdit,
     canDeactivate: allowed.has("canDeactivate") && permission.canDeactivate,
-    canExport: allowed.has("canExport") && permission.canExport};
+    canExport: allowed.has("canExport") && permission.canExport,
+  };
 }
+
 function hasAllPermissions(permission: Permission) {
   return keysForModule(permission.module).every((key) => permission[key]);
 }
+
 function isEnabledModule(permission: Permission) {
   return keysForModule(permission.module).some((key) => permission[key]);
 }
+
 function enabledModuleCount(permissions: Permission[]) {
   return permissions.filter(
     (permission) =>
       permission.module !== "Bulk Asset Import" && isEnabledModule(permission),
   ).length;
 }
+
 function allApplicableModulesChecked(
   permissions: Permission[],
   key: PermissionKey,
@@ -153,6 +171,7 @@ function allApplicableModulesChecked(
   );
   return applicable.length > 0 && applicable.every((p) => p[key]);
 }
+
 function moduleNote(moduleName: string) {
   const notes: Record<string, string> = {};
   return notes[moduleName] ?? "";
@@ -176,11 +195,12 @@ export default function RoleManagement() {
   >(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const canView = pagePermission?.canView === true,
-    canAdd = pagePermission?.canAdd === true,
-    canEdit = pagePermission?.canEdit === true,
-    canDeactivate = pagePermission?.canDeactivate === true,
-    canExport = pagePermission?.canExport === true;
+
+  const canView = pagePermission?.canView === true;
+  const canAdd = pagePermission?.canAdd === true;
+  const canEdit = pagePermission?.canEdit === true;
+  const canDeactivate = pagePermission?.canDeactivate === true;
+  const canExport = pagePermission?.canExport === true;
 
   const requestHeaders = useCallback(
     (json = false): Record<string, string> => {
@@ -188,10 +208,12 @@ export default function RoleManagement() {
       return {
         Accept: "application/json",
         ...(json ? { "Content-Type": "application/json" } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {})};
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
     },
     [],
   );
+
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
@@ -204,8 +226,14 @@ export default function RoleManagement() {
     try {
       const userResponse = await fetch(`${API_URL}/users/me`, {
         headers: requestHeaders(),
-        cache: "no-store"});
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
+      if (userResponse.status === 401) {
+        sessionStorage.clear();
+        window.location.href = "/asset-management-system/login";
+        return;
+      }
       if (!userResponse.ok)
         throw new Error(userBody?.message ?? "Unable to load current user.");
       const currentUser = userBody as CurrentUser;
@@ -237,7 +265,7 @@ export default function RoleManagement() {
     } finally {
       setAccessLoading(false);
     }
-  }, []);
+  }, [requestHeaders]);
 
   const loadRoles = useCallback(async () => {
     if (!currentUserId || !canView) {
@@ -250,10 +278,13 @@ export default function RoleManagement() {
       const [rolesResponse, usersResponse] = await Promise.all([
         fetch(`${API_URL}/roles`, {
           headers: requestHeaders(),
-          cache: "no-store"}),
+          cache: "no-store",
+        }),
         fetch(`${API_URL}/users`, {
           headers: requestHeaders(),
-          cache: "no-store"})]);
+          cache: "no-store",
+        }),
+      ]);
       const rolesBody = await rolesResponse.json().catch(() => null);
       const usersBody = await usersResponse.json().catch(() => null);
       if (!rolesResponse.ok)
@@ -302,8 +333,10 @@ export default function RoleManagement() {
       ...c,
       permissions: c.permissions.map((p, i) =>
         i === index ? normalizePermission({ ...p, ...changes }) : p,
-      )}));
+      ),
+    }));
   }
+
   function setRowPermissions(index: number, checked: boolean) {
     setForm((c) => ({
       ...c,
@@ -313,18 +346,24 @@ export default function RoleManagement() {
           : permissionKeys.reduce(
               (next, key) => ({
                 ...next,
-                [key]: keysForModule(p.module).includes(key) ? checked : false}),
+                [key]: keysForModule(p.module).includes(key) ? checked : false,
+              }),
               p,
             ),
-      )}));
+      ),
+    }));
   }
+
   function setPermissionColumn(key: PermissionKey, checked: boolean) {
     setForm((c) => ({
       ...c,
       permissions: c.permissions.map((p) => ({
         ...p,
-        [key]: keysForModule(p.module).includes(key) ? checked : false}))}));
+        [key]: keysForModule(p.module).includes(key) ? checked : false,
+      })),
+    }));
   }
+
   function setAllPermissions(checked: boolean) {
     setForm((c) => ({
       ...c,
@@ -332,16 +371,21 @@ export default function RoleManagement() {
         permissionKeys.reduce(
           (next, key) => ({
             ...next,
-            [key]: keysForModule(p.module).includes(key) ? checked : false}),
+            [key]: keysForModule(p.module).includes(key) ? checked : false,
+          }),
           p,
         ),
-      )}));
+      ),
+    }));
   }
+
   function setAllAccess(access: AccessLevel) {
     setForm((c) => ({
       ...c,
-      permissions: c.permissions.map((p) => ({ ...p, access }))}));
+      permissions: c.permissions.map((p) => ({ ...p, access })),
+    }));
   }
+
   function openCreateForm() {
     if (!canAdd)
       return setError(
@@ -353,11 +397,13 @@ export default function RoleManagement() {
     setSuccess("");
     setShowRoleForm(true);
   }
+
   function closeRoleForm() {
     setForm(createEmptyForm());
     setEditingRoleId(null);
     setShowRoleForm(false);
   }
+
   function openEditForm(role: Role) {
     if (!canEdit)
       return setError(
@@ -371,7 +417,8 @@ export default function RoleManagement() {
         saved.get(module)
           ? normalizePermission({ ...saved.get(module)! })
           : emptyPermission(module),
-      )});
+      ),
+    });
     setEditingRoleId(role.id);
     setShowRoleForm(true);
     setViewingRole(null);
@@ -379,6 +426,7 @@ export default function RoleManagement() {
     setSuccess("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const creating = editingRoleId === null;
@@ -407,8 +455,11 @@ export default function RoleManagement() {
                 canAdd: normalized.canAdd,
                 canEdit: normalized.canEdit,
                 canDeactivate: normalized.canDeactivate,
-                canExport: normalized.canExport};
-            })})},
+                canExport: normalized.canExport,
+              };
+            }),
+          }),
+        },
       );
       const body = await response.json().catch(() => null);
       if (!response.ok)
@@ -428,6 +479,7 @@ export default function RoleManagement() {
       setIsSaving(false);
     }
   }
+
   function isRoleInUse(roleId: number) {
     return users.some((user) => user.roleId === roleId);
   }
@@ -436,8 +488,8 @@ export default function RoleManagement() {
     if (!canDeactivate) return setError("Deactivate permission is required.");
     if (role.isActive && isRoleInUse(role.id))
       return setError("This role is in use and cannot be deactivated.");
-    const isActive = !role.isActive,
-      action = isActive ? "activate" : "deactivate";
+    const isActive = !role.isActive;
+    const action = isActive ? "activate" : "deactivate";
     if (
       !window.confirm(
         `Are you sure you want to ${action} the "${role.name}" role?`,
@@ -451,7 +503,8 @@ export default function RoleManagement() {
       const response = await fetch(`${API_URL}/roles/${role.id}/status`, {
         method: "PATCH",
         headers: requestHeaders(true),
-        body: JSON.stringify({ isActive })});
+        body: JSON.stringify({ isActive }),
+      });
       const body = await response.json().catch(() => null);
       if (!response.ok)
         throw new Error(body?.message ?? `Unable to ${action} role.`);
@@ -468,6 +521,7 @@ export default function RoleManagement() {
       setUpdatingStatusRoleId(null);
     }
   }
+
   function exportCsv() {
     if (!canExport) return setError("Export permission is required.");
     const data = [
@@ -477,7 +531,9 @@ export default function RoleManagement() {
         r.description ?? "",
         r.isActive ? "Active" : "Inactive",
         enabledModuleCount(r.permissions),
-        new Date(r.createdAt).toLocaleDateString()])];
+        new Date(r.createdAt).toLocaleDateString(),
+      ]),
+    ];
     const csv = data
       .map((row) =>
         row.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","),
@@ -494,7 +550,8 @@ export default function RoleManagement() {
   }
 
   const totalPages = Math.max(1, Math.ceil(roles.length / PAGE_SIZE));
-  const pageStart = (currentPage - 1) * PAGE_SIZE;
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStart = (safePage - 1) * PAGE_SIZE;
   const paginatedRoles = roles.slice(pageStart, pageStart + PAGE_SIZE);
   const enabledViewingPermissions = useMemo(
     () =>
@@ -515,6 +572,7 @@ export default function RoleManagement() {
         </div>
       </main>
     );
+
   if (!canView)
     return (
       <Master>
@@ -533,45 +591,8 @@ export default function RoleManagement() {
 
   return (
     <Master>
-      <section className="content role-management-page">
-        <style jsx global>{`
-.role-management-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
-.role-management-page .page-head h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
-.role-management-page .page-head p { font-size:14px; font-weight:400; line-height:1.6; color:#64748b; }
-.role-management-page .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
-.role-management-page .panel { border:1px solid var(--ui-border); border-radius:14px; background:#fff; overflow:hidden; }
-.role-management-page .panel-head h2 { font-size:19px; font-weight:700; color:#111827; }
-.role-management-page .panel-head p { font-size:13px; font-weight:400; color:#64748b; }
-.role-management-page .role-field label { display:block; margin-bottom:8px; font-size:14px; font-weight:600; color:#111827; }
-.role-management-page .role-field input,.role-management-page .role-field textarea,.role-management-page .role-table-wrap select { box-sizing:border-box; max-width:100%; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:10px 12px; }
-.role-management-page .role-field input,.role-management-page .role-table-wrap select { min-height:44px; }
-.role-management-page .role-field textarea { min-height:105px; resize:vertical; }
-.role-management-page .role-quick-grid { gap:14px; }
-.role-management-page .role-quick-box { min-width:0; border:1px solid var(--ui-border); border-radius:12px; padding:16px; }
-.role-management-page .role-quick-box strong,.role-management-page .role-column-actions > strong { font-size:14px; font-weight:700; }
-.role-management-page .role-column-actions label,.role-management-page .row-permissions label { font-size:12px; font-weight:600; }
-.role-management-page input[type="checkbox"] { accent-color:var(--ui-navy); }
-.role-management-page .role-table-wrap,.role-management-page .table-wrap { width:100%; max-width:100%; overflow-x:auto; }
-.role-management-page .role-table-wrap table { min-width:830px; width:100%; }
-.role-management-page .table-wrap table { min-width:980px; width:100%; table-layout:fixed; }
-.role-management-page .role-table-wrap th,.role-management-page .table-wrap th { padding:13px 14px; font-size:12px; font-weight:700; color:#475569; white-space:normal !important; overflow:visible !important; text-overflow:clip !important; }
-.role-management-page .role-table-wrap td,.role-management-page .table-wrap td { padding:13px 14px; font-size:13px; font-weight:400; }
-.role-management-page .table-wrap td { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.role-management-page .table-wrap th:last-child,.role-management-page .table-wrap td:last-child { width:290px; min-width:290px; }
-.role-management-page .table-wrap td:last-child { overflow:visible; }
-.role-management-page .table-actions { display:flex; align-items:center; flex-wrap:nowrap; gap:7px; width:max-content; }
-.role-management-page .mini-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-height:34px; padding:7px 10px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; }
-.role-management-page .role-status,.role-management-page .role-access-badge,.role-management-page .role-in-use { font-size:11px; font-weight:700; }
-.role-management-page .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
-.role-management-page .btn.primary,.role-management-page .role-page-number.active { background:var(--ui-navy); color:#fff; }
-.role-management-page .role-detail-dialog { max-width:min(950px,96vw); border-radius:17px; }
-.role-management-page .role-detail-header h2 { font-size:22px; font-weight:700; }
-.role-management-page .role-detail-summary span { font-size:12px; font-weight:600; }
-.role-management-page .role-detail-summary strong { font-size:14px; font-weight:600; overflow-wrap:anywhere; }
-.role-management-page button:focus-visible,.role-management-page input:focus-visible,.role-management-page textarea:focus-visible,.role-management-page select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
-@media(max-width:700px){ .role-management-page .role-quick-grid { grid-template-columns:minmax(0,1fr); } .role-management-page .page-head { flex-wrap:wrap; } }
-`}</style>
-        <div className="page-head">
+      <section className="content role-management-page employees-page">
+        <div className="page-head employee-hero">
           <div>
             <div className="eyebrow">Administration</div>
             <h1>Role Management</h1>
@@ -579,19 +600,29 @@ export default function RoleManagement() {
           </div>
           <div className="button-row">
             {canExport && (
-              <button className="btn" onClick={exportCsv}>
+              <button className="btn" type="button" onClick={exportCsv}>
                 Export CSV
               </button>
             )}
             {canAdd && !showRoleForm && (
-              <button className="btn primary" onClick={openCreateForm}>
+              <button
+                className="btn primary"
+                type="button"
+                onClick={openCreateForm}
+              >
                 Create New Role
               </button>
             )}
           </div>
         </div>
-        {error && <div className="role-message role-error">{error}</div>}
-        {success && <div className="role-message role-success">{success}</div>}
+        {error && (
+          <div className="role-message employee-message role-error">{error}</div>
+        )}
+        {success && (
+          <div className="role-message employee-message role-success">
+            {success}
+          </div>
+        )}
 
         {viewingRole && (
           <div
@@ -600,6 +631,8 @@ export default function RoleManagement() {
           >
             <section
               className="role-detail-dialog"
+              role="dialog"
+              aria-modal="true"
               onMouseDown={(e) => e.stopPropagation()}
             >
               <div className="role-detail-header">
@@ -610,6 +643,7 @@ export default function RoleManagement() {
                 </div>
                 <button
                   className="role-close"
+                  type="button"
                   onClick={() => setViewingRole(null)}
                 >
                   ×
@@ -685,12 +719,17 @@ export default function RoleManagement() {
                 </table>
               </div>
               <div className="role-detail-footer">
-                <button className="btn" onClick={() => setViewingRole(null)}>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setViewingRole(null)}
+                >
                   Close
                 </button>
                 {canEdit && (
                   <button
                     className="btn primary"
+                    type="button"
                     disabled={!viewingRole.isActive}
                     onClick={() => openEditForm(viewingRole)}
                   >
@@ -703,21 +742,25 @@ export default function RoleManagement() {
         )}
 
         {showRoleForm && (
-          <div className="panel role-editor">
-            <div className="panel-head role-heading">
+          <div className="panel role-editor employee-editor">
+            <div className="panel-head role-heading employee-heading">
               <div>
                 <h2>
                   {editingRoleId === null ? "Create New Role" : "Edit Role"}
                 </h2>
                 <p>Configure access scope and actions for each module.</p>
               </div>
-              <button className="role-close" onClick={closeRoleForm}>
+              <button
+                className="role-close employee-close"
+                type="button"
+                onClick={closeRoleForm}
+              >
                 ×
               </button>
             </div>
             <div className="panel-body">
               <form onSubmit={handleSubmit}>
-                <div className="role-field">
+                <div className="role-field employee-field">
                   <label htmlFor="role-name">Role Name</label>
                   <input
                     id="role-name"
@@ -729,7 +772,7 @@ export default function RoleManagement() {
                     required
                   />
                 </div>
-                <div className="role-field">
+                <div className="role-field employee-field">
                   <label htmlFor="role-description">Description</label>
                   <textarea
                     id="role-description"
@@ -821,11 +864,14 @@ export default function RoleManagement() {
                               value={item.access}
                               onChange={(e) =>
                                 updatePermission(index, {
-                                  access: e.target.value as AccessLevel})
+                                  access: e.target.value as AccessLevel,
+                                })
                               }
                             >
                               {accessOptions.map((a) => (
-                                <option key={a}>{a}</option>
+                                <option key={a} value={a}>
+                                  {a}
+                                </option>
                               ))}
                             </select>
                           </td>
@@ -851,7 +897,8 @@ export default function RoleManagement() {
                                     checked={item[key]}
                                     onChange={(e) =>
                                       updatePermission(index, {
-                                        [key]: e.target.checked})
+                                        [key]: e.target.checked,
+                                      })
                                     }
                                   />
                                 </label>
@@ -889,155 +936,162 @@ export default function RoleManagement() {
           </div>
         )}
 
-        <div className="panel">
-          <div className="panel-head role-heading">
-            <div>
-              <h2>Roles</h2>
-              <p>Enabled module counts exclude unused permission rows.</p>
+        {!showRoleForm && (
+          <div className="panel">
+            <div className="panel-head role-heading employee-toolbar">
+              <div>
+                <h2>Roles</h2>
+                <p>Enabled module counts exclude unused permission rows.</p>
+              </div>
+              <span className="count">{roles.length} roles</span>
             </div>
-            <span className="count">{roles.length} roles</span>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Role Name</th>
-                  <th>Description</th>
-                  <th>Enabled Modules</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td colSpan={6} className="empty-table">
-                      Loading roles...
-                    </td>
+                    <th>Role Name</th>
+                    <th>Description</th>
+                    <th>Enabled Modules</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
                   </tr>
-                ) : roles.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="empty-table">
-                      No roles created.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedRoles.map((role) => (
-                    <tr
-                      key={role.id}
-                      className={role.isActive ? "" : "inactive-row"}
-                    >
-                      <td>
-                        <strong>{role.name}</strong>
-                      </td>
-                      <td>{role.description || "No description"}</td>
-                      <td>{enabledModuleCount(role.permissions)}</td>
-                      <td>
-                        <span
-                          className={
-                            role.isActive
-                              ? "role-status active"
-                              : "role-status inactive"
-                          }
-                        >
-                          {role.isActive ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td>{new Date(role.createdAt).toLocaleDateString()}</td>
-                      <td>
-                        <div className="table-actions">
-                          <button
-                            className="mini-btn view"
-                            onClick={() => setViewingRole(role)}
-                          >
-                            View
-                          </button>
-                          {canEdit && (
-                            <button
-                              className="mini-btn"
-                              disabled={!role.isActive}
-                              onClick={() => openEditForm(role)}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canDeactivate &&
-                            (role.isActive && isRoleInUse(role.id) ? (
-                              <span
-                                className="role-in-use"
-                                title="This role is assigned to one or more users"
-                              >
-                                In Use
-                              </span>
-                            ) : (
-                              <button
-                                className={
-                                  role.isActive
-                                    ? "mini-btn deactivate"
-                                    : "mini-btn activate"
-                                }
-                                disabled={updatingStatusRoleId === role.id}
-                                onClick={() => void changeRoleStatus(role)}
-                              >
-                                {updatingStatusRoleId === role.id
-                                  ? "Updating..."
-                                  : role.isActive
-                                    ? "Deactivate"
-                                    : "Activate"}
-                              </button>
-                            ))}
-                        </div>
+                </thead>
+                <tbody>
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={6} className="empty-table">
+                        Loading roles...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {roles.length > PAGE_SIZE && (
-            <div className="role-pagination">
-              <p>
-                Showing {pageStart + 1} to{" "}
-                {Math.min(pageStart + PAGE_SIZE, roles.length)} of{" "}
-                {roles.length} roles
-              </p>
-              <div className="role-pagination-controls">
-                <button
-                  className="btn"
-                  disabled={currentPage === 1}
-                  onClick={() => goToPage(currentPage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(
-                  (page) => (
-                    <button
-                      className={
-                        page === currentPage
-                          ? "role-page-number active"
-                          : "role-page-number"
-                      }
-                      key={page}
-                      onClick={() => goToPage(page)}
-                    >
-                      {page}
-                    </button>
-                  ),
-                )}
-                <button
-                  className="btn"
-                  disabled={currentPage === totalPages}
-                  onClick={() => goToPage(currentPage + 1)}
-                >
-                  Next
-                </button>
-              </div>
+                  ) : roles.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="empty-table">
+                        No roles created.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedRoles.map((role) => (
+                      <tr
+                        key={role.id}
+                        className={role.isActive ? "" : "inactive-row"}
+                      >
+                        <td>
+                          <strong>{role.name}</strong>
+                        </td>
+                        <td>{role.description || "No description"}</td>
+                        <td>{enabledModuleCount(role.permissions)}</td>
+                        <td>
+                          <span
+                            className={
+                              role.isActive
+                                ? "role-status active"
+                                : "role-status inactive"
+                            }
+                          >
+                            {role.isActive ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                        <td>{new Date(role.createdAt).toLocaleDateString()}</td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              className="mini-btn view"
+                              type="button"
+                              onClick={() => setViewingRole(role)}
+                            >
+                              View
+                            </button>
+                            {canEdit && (
+                              <button
+                                className="mini-btn"
+                                type="button"
+                                disabled={!role.isActive}
+                                onClick={() => openEditForm(role)}
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {canDeactivate &&
+                              (role.isActive && isRoleInUse(role.id) ? (
+                                <span
+                                  className="role-in-use"
+                                  title="This role is assigned to one or more users"
+                                >
+                                  In Use
+                                </span>
+                              ) : (
+                                <button
+                                  className={
+                                    role.isActive
+                                      ? "mini-btn deactivate"
+                                      : "mini-btn activate"
+                                  }
+                                  type="button"
+                                  disabled={updatingStatusRoleId === role.id}
+                                  onClick={() => void changeRoleStatus(role)}
+                                >
+                                  {updatingStatusRoleId === role.id
+                                    ? "Updating..."
+                                    : role.isActive
+                                      ? "Deactivate"
+                                      : "Activate"}
+                                </button>
+                              ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-          )}
-        </div>
+            {roles.length > PAGE_SIZE && (
+              <div className="role-pagination employee-pagination">
+                <p>
+                  Showing {pageStart + 1} to{" "}
+                  {Math.min(pageStart + PAGE_SIZE, roles.length)} of{" "}
+                  {roles.length} roles
+                </p>
+                <div className="role-pagination-controls">
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={safePage === 1}
+                    onClick={() => goToPage(currentPage - 1)}
+                  >
+                    Previous
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                    (page) => (
+                      <button
+                        className={
+                          page === safePage
+                            ? "role-page-number employee-page active"
+                            : "role-page-number employee-page"
+                        }
+                        type="button"
+                        key={page}
+                        onClick={() => goToPage(page)}
+                      >
+                        {page}
+                      </button>
+                    ),
+                  )}
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={safePage === totalPages}
+                    onClick={() => goToPage(currentPage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </Master>
   );
 }
-
