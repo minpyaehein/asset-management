@@ -42,6 +42,7 @@ type AssetResponse = {
   id: number;
   assetTag: string;
   category?: string | null;
+  isSoftwareInstallable?: boolean | null;
   brand?: string | null;
   name?: string | null;
   assetName?: string | null;
@@ -246,6 +247,7 @@ export default function SoftwareManagement() {
               .trim()
               .toLowerCase();
             return (
+              asset.isSoftwareInstallable === true &&
               asset.isActive !== false &&
               Boolean(asset.assetTag?.trim()) &&
               status !== "inactive" &&
@@ -860,8 +862,12 @@ export default function SoftwareManagement() {
                     {viewingRow.isActive ? "Active record" : "Inactive record"}
                   </p>
                 </div>
-                <button type="button" onClick={() => setViewingRow(null)}>
-                  x
+                <button
+                  type="button"
+                  aria-label="Close details"
+                  onClick={() => setViewingRow(null)}
+                >
+                  ×
                 </button>
               </header>
               <div className="software-detail-grid">
@@ -936,21 +942,50 @@ export default function SoftwareManagement() {
               <button
                 className="employee-close"
                 type="button"
+                aria-label="Close form"
                 onClick={() => resetForm(tab, true)}
               >
-                x
+                ×
               </button>
             </div>
             <div className="panel-body">
               <form onSubmit={save} noValidate>
                 <div className="software-form-grid employee-form-grid">
-                  <AssignedUserSelect
-                    value={form.assignedUserId ?? ""}
-                    onChange={(assignedUserId) =>
-                      updateField("assignedUserId", assignedUserId)
-                    }
-                    disabled={saving}
-                  />
+                  <div className="employee-field software-assigned-user-field">
+                    <AssignedUserSelect
+                      value={form.assignedUserId ?? ""}
+                      onChange={(assignedUserId) =>
+                        updateField("assignedUserId", assignedUserId)
+                      }
+                      disabled={saving}
+                    />
+                  </div>
+
+                  {tab === "installations" && (
+                    <div className="employee-field">
+                      <label htmlFor="software-asset-category">
+                        Asset Category
+                      </label>
+                      <select
+                        id="software-asset-category"
+                        value={selectedAssetCategory}
+                        onChange={(event) =>
+                          handleAssetCategoryChange(event.target.value)
+                        }
+                        disabled={
+                          assetsLoading || assetCategories.length === 0
+                        }
+                      >
+                        <option value="">All asset categories</option>
+                        {assetCategories.map((category) => (
+                          <option key={category} value={category}>
+                            {category}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   {current.fields.map((field) => {
                     const invalid = Boolean(fieldErrors[field.key]);
                     const errorId = `${field.key}-error`;
@@ -961,88 +996,65 @@ export default function SoftwareManagement() {
                       "aria-describedby": invalid ? errorId : undefined,
                       className: invalid ? "input-invalid" : "",
                     };
+
                     if (field.type === "asset-select") {
                       return (
-                        <div
-                          key={field.key}
-                          className="software-asset-pair"
-                        >
-                          <div className="employee-field">
-                            <label htmlFor="software-asset-category">
-                              Asset Category
-                            </label>
-                            <select
-                              id="software-asset-category"
-                              value={selectedAssetCategory}
-                              onChange={(event) =>
-                                handleAssetCategoryChange(event.target.value)
-                              }
-                              disabled={assetsLoading || assets.length === 0}
-                            >
-                              <option value="">All asset categories</option>
-                              {assetCategories.map((category) => (
-                                <option key={category} value={category}>
-                                  {category}
+                        <div className="employee-field" key={field.key}>
+                          <label htmlFor={`software-${field.key}`}>
+                            {field.label}
+                          </label>
+                          <select
+                            id={`software-${field.key}`}
+                            {...common}
+                            onChange={(event) =>
+                              handleAssetTagChange(event.target.value)
+                            }
+                            disabled={
+                              assetsLoading || filteredAssets.length === 0
+                            }
+                          >
+                            <option value="">
+                              {assetsLoading
+                                ? "Loading assets..."
+                                : filteredAssets.length === 0
+                                  ? selectedAssetCategory
+                                    ? `No software-installable assets in ${selectedAssetCategory}`
+                                    : "No software-installable assets available"
+                                  : "Select asset tag"}
+                            </option>
+                            {filteredAssets.map((asset) => {
+                              const brandAndModel = [asset.brand, asset.model]
+                                .map((value) => value?.trim())
+                                .filter(Boolean)
+                                .join(" · ");
+                              const description =
+                                brandAndModel ||
+                                asset.assetName?.trim() ||
+                                asset.name?.trim() ||
+                                asset.product?.trim() ||
+                                "";
+                              return (
+                                <option key={asset.id} value={asset.assetTag}>
+                                  {[asset.assetTag, description]
+                                    .filter(Boolean)
+                                    .join(" · ")}
                                 </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="employee-field">
-                            <label htmlFor={`software-${field.key}`}>
-                              {field.label}
-                            </label>
-                            <select
-                              id={`software-${field.key}`}
-                              {...common}
-                              onChange={(event) =>
-                                handleAssetTagChange(event.target.value)
-                              }
-                              disabled={
-                                assetsLoading || filteredAssets.length === 0
-                              }
+                              );
+                            })}
+                          </select>
+                          {invalid && (
+                            <span
+                              id={errorId}
+                              className="field-error"
+                              role="alert"
                             >
-                              <option value="">
-                                {assetsLoading
-                                  ? "Loading assets..."
-                                  : filteredAssets.length === 0
-                                    ? selectedAssetCategory
-                                      ? `No active assets in ${selectedAssetCategory}`
-                                      : "No active assets available"
-                                    : "Select asset tag"}
-                              </option>
-                              {filteredAssets.map((asset) => {
-                                const brandAndModel = [asset.brand, asset.model]
-                                  .map((value) => value?.trim())
-                                  .filter(Boolean)
-                                  .join(" · ");
-                                const description =
-                                  brandAndModel ||
-                                  asset.assetName?.trim() ||
-                                  asset.name?.trim() ||
-                                  asset.product?.trim() ||
-                                  "";
-                                return (
-                                  <option key={asset.id} value={asset.assetTag}>
-                                    {[asset.assetTag, description]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                            {invalid && (
-                              <span
-                                id={errorId}
-                                className="field-error"
-                                role="alert"
-                              >
-                                {fieldErrors[field.key]}
-                              </span>
-                            )}
-                          </div>
+                              {fieldErrors[field.key]}
+                            </span>
+                          )}
                         </div>
                       );
                     }
+
                     return (
                       <div
                         className={`employee-field${

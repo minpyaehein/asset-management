@@ -31,6 +31,7 @@ type Asset = {
   brand: string | null;
   model: string | null;
   serialNumber: string | null;
+  isSoftwareInstallable?: boolean;
   status: AssetStatus;
   assignedTo: string | null;
   purchaseDate: string | null;
@@ -49,6 +50,7 @@ type AssetForm = {
   brand: string;
   model: string;
   serialNumber: string;
+  isSoftwareInstallable: boolean;
   status: AssetStatus;
   assignedTo: string;
   purchaseDate: string;
@@ -132,6 +134,7 @@ function emptyForm(): AssetForm {
     brand: "",
     model: "",
     serialNumber: "",
+    isSoftwareInstallable: false,
     status: "Available",
     assignedTo: "",
     purchaseDate: "",
@@ -298,17 +301,14 @@ export default function Assets() {
   }, [canView, requestHeaders, userId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
   }, [loadAccess]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void loadAssets();
   }, [accessLoading, canView, loadAssets]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1);
   }, [search, categoryFilter, statusFilter]);
 
@@ -419,6 +419,7 @@ export default function Assets() {
       brand: asset.brand ?? "",
       model: asset.model ?? "",
       serialNumber: asset.serialNumber ?? "",
+      isSoftwareInstallable: Boolean(asset.isSoftwareInstallable),
       status: asset.status === "Retired" ? "Available" : asset.status,
       assignedTo: asset.assignedTo ?? "",
       purchaseDate: dateInputValue(asset.purchaseDate),
@@ -468,6 +469,7 @@ export default function Assets() {
             brand: form.brand.trim() || null,
             model: form.model.trim() || null,
             serialNumber: form.serialNumber.trim() || null,
+            isSoftwareInstallable: form.isSoftwareInstallable,
             status: form.status,
             assignedTo: form.assignedTo.trim() || null,
             purchaseDate: form.purchaseDate || null,
@@ -1092,6 +1094,27 @@ export default function Assets() {
                       }
                     />
                   </div>
+                  <div className="asset-field asset-checkbox-field">
+                    <label
+                      htmlFor="asset-software-installable"
+                      className="asset-inline-checkbox"
+                    >
+                      <input
+                        id="asset-software-installable"
+                        type="checkbox"
+                        className="asset-checkbox-input"
+                        checked={form.isSoftwareInstallable}
+                        disabled={saving}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            isSoftwareInstallable: event.target.checked,
+                          }))
+                        }
+                      />
+                      <span>Software-installable</span>
+                    </label>
+                  </div>
                   <div className="asset-field asset-notes-field">
                     <label htmlFor="asset-notes" style={FIELD_LABEL_STYLE}>
                       Notes
@@ -1185,7 +1208,6 @@ export default function Assets() {
                     <th>Category</th>
                     <th>Brand / Model</th>
                     <th>Status</th>
-                    <th>Assigned To</th>
                     <th>Location</th>
                     <th>Actions</th>
                   </tr>
@@ -1193,13 +1215,13 @@ export default function Assets() {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={7} className="empty-table">
+                      <td colSpan={6} className="empty-table">
                         Loading assets...
                       </td>
                     </tr>
                   ) : paginatedAssets.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="empty-table">
+                      <td colSpan={6} className="empty-table">
                         No assets found.
                       </td>
                     </tr>
@@ -1213,11 +1235,7 @@ export default function Assets() {
                         <tr
                           key={asset.id}
                           className={isRetired ? "asset-inactive-row" : ""}
-                          style={
-                            isRetired
-                              ? { opacity: 0.55 }
-                              : undefined
-                          }
+                          style={isRetired ? { opacity: 0.55 } : undefined}
                         >
                           <td>
                             <strong>{asset.assetTag}</strong>
@@ -1238,7 +1256,6 @@ export default function Assets() {
                               {asset.status}
                             </span>
                           </td>
-                          <td>{asset.assignedTo || "Unassigned"}</td>
                           <td>{asset.location || "—"}</td>
                           <td>
                             <div className="table-actions">

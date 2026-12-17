@@ -47,6 +47,13 @@ export class Asset {
   serialNumber!: string | null;
 
   @Column({
+    name: 'is_software_installable',
+    type: 'boolean',
+    default: false,
+  })
+  isSoftwareInstallable!: boolean;
+
+  @Column({
     type: 'enum',
     enum: AssetStatus,
     enumName: 'asset_status_enum',
@@ -80,8 +87,10 @@ export class Asset {
 
   @Column({ name: 'created_by_user_id', type: 'int', nullable: true })
   createdByUserId!: number | null;
+
   @Column({ name: 'assigned_user_id', type: 'int', nullable: true })
   assignedUserId!: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

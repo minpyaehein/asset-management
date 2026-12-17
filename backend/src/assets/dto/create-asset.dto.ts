@@ -1,5 +1,6 @@
 import { Transform, Type } from "class-transformer";
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsNotEmpty,
@@ -44,6 +45,10 @@ export class CreateAssetDto {
   @MaxLength(150)
   serialNumber?: string | null;
 
+  @IsOptional()
+  @IsBoolean()
+  isSoftwareInstallable?: boolean;
+
   @IsEnum(AssetStatus)
   status!: AssetStatus;
 
@@ -79,10 +84,9 @@ export class CreateAssetDto {
   @IsString()
   @MaxLength(1000)
   notes?: string | null;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   assignedUserId?: number | null;
-
 }
-

@@ -13,6 +13,7 @@ import { BulkImportResult } from './dto/bulk-import-result.dto';
 import { CreateAssetDto } from './dto/create-asset.dto';
 import { UpdateAssetDto } from './dto/update-asset.dto';
 import { Asset, AssetStatus } from './entities/asset.entity';
+
 @Injectable()
 export class AssetsService {
   constructor(
@@ -20,6 +21,7 @@ export class AssetsService {
     private readonly scope: AccessScopeService,
     private readonly audit: AuditLogsService,
   ) {}
+
   async findAll(userId: number) {
     const p = await this.scope.permission(userId, 'Assets & Hardware');
     return this.repo.find({
@@ -27,6 +29,7 @@ export class AssetsService {
       order: { createdAt: 'DESC', id: 'DESC' },
     });
   }
+
   async findOne(id: number, userId: number) {
     const p = await this.scope.permission(userId, 'Assets & Hardware');
     const r = await this.repo.findOne({ where: { id } });
@@ -34,6 +37,7 @@ export class AssetsService {
     this.scope.assertRecord(p.access, userId, r, 'asset');
     return r;
   }
+
   async create(dto: CreateAssetDto, actorId: number, ip: string | null) {
     await this.unique(dto.assetTag, dto.serialNumber);
     this.dates(dto.purchaseDate ?? null, dto.warrantyEnd ?? null);
@@ -48,6 +52,7 @@ export class AssetsService {
         brand: this.text(dto.brand),
         model: this.text(dto.model),
         serialNumber: this.text(dto.serialNumber),
+        isSoftwareInstallable: Boolean(dto.isSoftwareInstallable),
         assignedTo: this.text(dto.assignedTo),
         purchaseCost:
           dto.purchaseCost == null ? null : dto.purchaseCost.toFixed(2),
@@ -69,6 +74,7 @@ export class AssetsService {
     });
     return saved;
   }
+
   async update(
     id: number,
     dto: UpdateAssetDto,
@@ -89,8 +95,8 @@ export class AssetsService {
     if (dto.purchaseCost !== undefined)
       changes.purchaseCost =
         dto.purchaseCost == null ? null : dto.purchaseCost.toFixed(2);
-    if (assigned !== undefined) changes.assignedUserId = assigned;
-    delete changes.assignedUserId;
+    if (dto.isSoftwareInstallable !== undefined)
+      changes.isSoftwareInstallable = Boolean(dto.isSoftwareInstallable);
     if (assigned !== undefined) changes.assignedUserId = assigned;
     await this.repo.update(id, changes);
     const updated = await this.findOne(id, actorId);
@@ -107,6 +113,7 @@ export class AssetsService {
     });
     return updated;
   }
+
   async updateStatus(
     id: number,
     status: AssetStatus,
@@ -130,6 +137,7 @@ export class AssetsService {
     });
     return u;
   }
+
   async bulkImport(
     dto: BulkImportAssetsDto,
     actorId: number,
@@ -158,6 +166,7 @@ export class AssetsService {
     }
     return result;
   }
+
   private async unique(
     tag: string,
     serial: string | null | undefined,
@@ -170,12 +179,14 @@ export class AssetsService {
     if (await q.getOne())
       throw new ConflictException('Asset tag already exists.');
   }
+
   private dates(p: string | null, w: string | null) {
     if (p && w && w < p)
       throw new BadRequestException(
         'Warranty end date cannot be earlier than purchase date.',
       );
   }
+
   private text(v: string | null | undefined) {
     const x = v?.trim();
     return x || null;

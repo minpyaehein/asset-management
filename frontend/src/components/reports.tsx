@@ -42,6 +42,7 @@ function daysRemaining(expiry: string, generatedAt: string) {
       86400000,
   );
 }
+
 function normalize(value: unknown): ReportData {
   const body = (
     value && typeof value === "object" ? value : {}
@@ -114,7 +115,11 @@ function formatMMK(value: number): string {
 
 export default function Reports() {
   const [data, setData] = useState<ReportData | null>(null);
-  const [assetTotals, setAssetTotals] = useState<{ count: number; value: number; priced: number } | null>(null);
+  const [assetTotals, setAssetTotals] = useState<{
+    count: number;
+    value: number;
+    priced: number;
+  } | null>(null);
   const [section, setSection] = useState<"" | Section>("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -136,10 +141,10 @@ export default function Reports() {
             : body?.message || "Unable to load reports.",
         );
       setData(normalize(body));
-      // Use the existing /assets endpoint so record-access scopes remain enforced.
       if (normalize(body).sections.inventory) {
         const assetsResponse = await fetch(`${API_URL}/assets`, {
-          headers: authHeaders(), cache: "no-store",
+          headers: authHeaders(),
+          cache: "no-store",
         });
         const assetsBody = await assetsResponse.json().catch(() => null);
         if (assetsResponse.ok) {
@@ -153,9 +158,12 @@ export default function Reports() {
           let totalValue = 0;
           let pricedAssets = 0;
           for (const asset of assets) {
-            // Only use a real numeric purchase-cost field, never a fabricated value.
             const amount = asset.purchaseCost;
-            if (amount !== null && amount !== undefined && String(amount).trim() !== "") {
+            if (
+              amount !== null &&
+              amount !== undefined &&
+              String(amount).trim() !== ""
+            ) {
               const numeric = Number(amount);
               if (Number.isFinite(numeric) && numeric >= 0) {
                 totalValue += numeric;
@@ -189,6 +197,7 @@ export default function Reports() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadReports();
   }, [loadReports]);
+
   useEffect(() => {
     if (!live) return;
     const refresh = () => {
@@ -250,6 +259,82 @@ export default function Reports() {
 .reports-content button:focus-visible,.reports-content a:focus-visible,.reports-content select:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
 @media(max-width:900px){ .reports-content .reports-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:600px){ .reports-content .reports-stats { grid-template-columns:minmax(0,1fr); } .reports-content .reports-toolbar { align-items:stretch; flex-direction:column; } .reports-content .reports-toolbar label { width:100%; } .reports-content .reports-toolbar select { width:100%; } }
+
+@media print {
+  * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  aside,
+  nav,
+  header.topbar,
+  .sidebar,
+  .app-sidebar,
+  .reports-content .reports-hero .button-row,
+  .reports-content .reports-toolbar label,
+  .reports-content .reports-toolbar select {
+    display: none !important;
+  }
+
+  body,
+  main,
+  .content.reports-content {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .reports-content .reports-hero {
+    margin-bottom: 12px !important;
+  }
+
+  .reports-content .reports-toolbar {
+    border: 0 !important;
+    padding: 0 0 12px !important;
+    margin-bottom: 12px !important;
+  }
+
+  .reports-content .reports-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin-bottom: 14px !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .reports-content .panel,
+  .reports-content .report-row,
+  .reports-content .maintenance-report-grid > div,
+  .reports-content tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .reports-content .panel {
+    margin-bottom: 14px !important;
+    box-shadow: none !important;
+  }
+
+  .reports-content .table-wrap {
+    overflow: visible !important;
+  }
+
+  .reports-content .table-wrap table {
+    min-width: 0 !important;
+    width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  .reports-content .table-wrap td {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+}
 `}</style>
         <header className="reports-hero">
           <div>
@@ -311,11 +396,14 @@ export default function Reports() {
             <div className="reports-stats">
               {[
                 ["Total Assets", assetTotals?.count ?? "Unavailable"],
-                ["Total Asset Value", assetTotals === null
-                  ? "Unavailable"
-                  : assetTotals.priced === 0 && assetTotals.count > 0
-                    ? "No purchase costs recorded"
-                    : formatMMK(assetTotals.value)],
+                [
+                  "Total Asset Value",
+                  assetTotals === null
+                    ? "Unavailable"
+                    : assetTotals.priced === 0 && assetTotals.count > 0
+                      ? "No purchase costs recorded"
+                      : formatMMK(assetTotals.value),
+                ],
                 ["Active Inventory", data.inventory.total],
                 ["Available", data.inventory.available],
                 ["Assigned", data.inventory.assigned],
@@ -323,7 +411,11 @@ export default function Reports() {
               ].map(([label, value]) => (
                 <article key={String(label)}>
                   <span>{label}</span>
-                  <strong>{typeof value === "number" ? value.toLocaleString() : String(value)}</strong>
+                  <strong>
+                    {typeof value === "number"
+                      ? value.toLocaleString()
+                      : String(value)}
+                  </strong>
                 </article>
               ))}
             </div>
