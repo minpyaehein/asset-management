@@ -11,13 +11,8 @@ import {
 } from "react";
 import Master from "./master";
 
-type AssetStatus =
-  | "Active"
-  | "Available"
-  | "Assigned"
-  | "Maintenance"
-  | "Inactive"
-  | "Retired";
+type AssetStatus = "Available" | "Assigned" | "Maintenance" | "Retired";
+
 type Permission = {
   module: string;
   access: "Own Only" | "Assigned" | "All";
@@ -27,12 +22,14 @@ type Permission = {
   canDeactivate: boolean;
   canExport: boolean;
 };
+
 type AssetImportRecord = {
   assetTag: string;
   category: string;
   brand: string | null;
   model: string | null;
   serialNumber: string | null;
+  isSoftwareInstallable: boolean;
   status: AssetStatus;
   assignedTo: string | null;
   purchaseDate: string | null;
@@ -41,6 +38,7 @@ type AssetImportRecord = {
   location: string | null;
   notes: string | null;
 };
+
 type PreviewRow = AssetImportRecord & { rowNumber: number; error?: string };
 type ImportIssue = { row: number; assetTag: string; reason: string };
 type ImportResult = {
@@ -67,12 +65,14 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_ROWS = 1000;
+
 const requiredHeaders = [
   "Asset Tag",
   "Category",
   "Brand",
   "Model",
   "Serial Number",
+  "Software Installable",
   "Status",
   "Assigned To",
   "Purchase Date",
@@ -81,12 +81,14 @@ const requiredHeaders = [
   "Location",
   "Notes",
 ];
+
 const keys = [
   "assetTag",
   "category",
   "brand",
   "model",
   "serialNumber",
+  "isSoftwareInstallable",
   "status",
   "assignedTo",
   "purchaseDate",
@@ -95,35 +97,26 @@ const keys = [
   "location",
   "notes",
 ] as const;
-const allowedCategories = new Set([
-  "Laptop",
-  "Desktop",
-  "Monitor",
-  "Printer",
-  "Network Device",
-  "Accessory",
-  "Other",
-]);
+
 const allowedStatuses = new Set<AssetStatus>([
-  "Active",
   "Available",
   "Assigned",
   "Maintenance",
-  "Inactive",
   "Retired",
 ]);
 
-function getUserId() {
-  const value = Number(
-    sessionStorage.getItem("assetManagementUserId") ??
-      sessionStorage.getItem("stockwiseUserId") ??
-      "0",
-  );
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
 function optionalText(value: string) {
   return value.trim() || null;
 }
+
+function parseBooleanFlag(value: string): boolean | null {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return false;
+  if (["true", "yes", "1", "y"].includes(normalized)) return true;
+  if (["false", "no", "0", "n"].includes(normalized)) return false;
+  return null;
+}
+
 function validDate(value: string) {
   return (
     !value ||
@@ -131,6 +124,11 @@ function validDate(value: string) {
       !Number.isNaN(Date.parse(`${value}T00:00:00Z`)))
   );
 }
+
+function escapeCsvCell(value: string) {
+  return `"${String(value).replaceAll('"', '""')}"`;
+}
+
 function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -157,19 +155,23 @@ function parseCsv(text: string): string[][] {
   if (row.some(Boolean)) rows.push(row);
   return rows;
 }
+
 function buildPreview(rows: string[][], indexes: number[]): PreviewRow[] {
   return rows.slice(1).map((row, rowIndex) => {
     const values = Object.fromEntries(
       keys.map((key, index) => [key, row[indexes[index]]?.trim() ?? ""]),
     ) as Record<(typeof keys)[number], string>;
+
     const errors: string[] = [];
     const cost = values.purchaseCost ? Number(values.purchaseCost) : null;
+    const softwareFlag = parseBooleanFlag(values.isSoftwareInstallable);
+    const statusValue = (values.status || "Available") as AssetStatus;
+
     if (!values.assetTag) errors.push("Asset Tag is required");
     if (!values.category) errors.push("Category is required");
-    else if (!allowedCategories.has(values.category))
-      errors.push("Invalid Category");
-    if (!allowedStatuses.has(values.status as AssetStatus))
-      errors.push("Invalid Status");
+    if (softwareFlag === null)
+      errors.push("Invalid Software Installable (use true/false)");
+    if (!allowedStatuses.has(statusValue)) errors.push("Invalid Status");
     if (values.purchaseCost && (!Number.isFinite(cost) || Number(cost) < 0))
       errors.push("Invalid Purchase Cost");
     if (!validDate(values.purchaseDate)) errors.push("Invalid Purchase Date");
@@ -180,6 +182,7 @@ function buildPreview(rows: string[][], indexes: number[]): PreviewRow[] {
       values.warrantyEnd < values.purchaseDate
     )
       errors.push("Warranty End is before Purchase Date");
+
     return {
       rowNumber: rowIndex + 2,
       assetTag: values.assetTag,
@@ -187,7 +190,8 @@ function buildPreview(rows: string[][], indexes: number[]): PreviewRow[] {
       brand: optionalText(values.brand),
       model: optionalText(values.model),
       serialNumber: optionalText(values.serialNumber),
-      status: values.status as AssetStatus,
+      isSoftwareInstallable: softwareFlag ?? false,
+      status: statusValue,
       assignedTo: optionalText(values.assignedTo),
       purchaseDate: optionalText(values.purchaseDate),
       purchaseCost: cost,
@@ -201,7 +205,6 @@ function buildPreview(rows: string[][], indexes: number[]): PreviewRow[] {
 
 export default function BulkAssetImport() {
   const router = useRouter();
-  const [userId, setUserId] = useState<number | null>(null);
   const [permission, setPermission] = useState<Permission | null>(null);
   const [accessLoading, setAccessLoading] = useState(true);
   const [file, setFile] = useState<File | null>(null);
@@ -212,6 +215,7 @@ export default function BulkAssetImport() {
   const [isReading, setIsReading] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+
   const hasImportAccess = permission?.canAdd === true;
   const canOpenAssets = permission?.canView === true;
 
@@ -223,38 +227,57 @@ export default function BulkAssetImport() {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
   }, []);
+
   const loadAccess = useCallback(async () => {
     setAccessLoading(true);
     setError("");
     try {
       const token = sessionStorage.getItem("assetManagementAccessToken");
-      if (!token) throw new Error("Your login session has expired. Sign in again.");
-      const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
-      const userResponse = await fetch(`${API_URL}/users/me`, { headers, cache: "no-store" });
+      if (!token)
+        throw new Error("Your login session has expired. Sign in again.");
+      const headers = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const userResponse = await fetch(`${API_URL}/users/me`, {
+        headers,
+        cache: "no-store",
+      });
       const userBody = await userResponse.json().catch(() => null);
       if (userResponse.status === 401) {
         sessionStorage.clear();
         window.location.href = "/asset-management-system/login";
         return;
       }
-      if (!userResponse.ok) throw new Error(userBody?.message ?? "Unable to load current user.");
+      if (!userResponse.ok)
+        throw new Error(userBody?.message ?? "Unable to load current user.");
       const user = userBody as UserResponse;
-      if (user.status !== "Active") throw new Error("Your user account is inactive.");
-      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, { headers, cache: "no-store" });
+      if (user.status !== "Active")
+        throw new Error("Your user account is inactive.");
+      const roleResponse = await fetch(`${API_URL}/roles/${user.roleId}`, {
+        headers,
+        cache: "no-store",
+      });
       const roleBody = await roleResponse.json().catch(() => null);
-      if (!roleResponse.ok) throw new Error(roleBody?.message ?? "Unable to load assigned role.");
+      if (!roleResponse.ok)
+        throw new Error(roleBody?.message ?? "Unable to load assigned role.");
       const role = roleBody as RoleResponse;
       if (!role.isActive) throw new Error("Your assigned role is inactive.");
-      setUserId(user.id);
-      
-      setPermission(role.permissions.find((item) => item.module === "Assets & Hardware") ?? null);
+
+      setPermission(
+        role.permissions.find((item) => item.module === "Assets & Hardware") ??
+          null,
+      );
     } catch (value) {
       setPermission(null);
-      setError(value instanceof Error ? value.message : "Unable to load permissions.");
+      setError(
+        value instanceof Error ? value.message : "Unable to load permissions.",
+      );
     } finally {
       setAccessLoading(false);
     }
   }, []);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
@@ -272,6 +295,7 @@ export default function BulkAssetImport() {
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageRows = preview.slice(pageStart, pageStart + PAGE_SIZE);
+
   const resetImportState = () => {
     setFile(null);
     setPreview([]);
@@ -284,6 +308,7 @@ export default function BulkAssetImport() {
     ) as HTMLInputElement | null;
     if (input) input.value = "";
   };
+
   const cancelImport = () => {
     if (
       preview.length &&
@@ -402,16 +427,21 @@ export default function BulkAssetImport() {
       "Dell",
       "Latitude 7450",
       "SN-1007",
+      "true",
       "Available",
       "",
       "2026-11-03",
       "1500",
       "2029-11-03",
-      "Yangon IT Store",
+      "HQ IT Store",
       "New asset",
     ];
+    const csv = [
+      requiredHeaders.map(escapeCsvCell).join(","),
+      example.map(escapeCsvCell).join(","),
+    ].join("\n");
     const url = URL.createObjectURL(
-      new Blob([`${requiredHeaders.join(",")}\n${example.join(",")}\n`], {
+      new Blob([`${csv}\n`], {
         type: "text/csv;charset=utf-8",
       }),
     );
@@ -431,6 +461,7 @@ export default function BulkAssetImport() {
         </div>
       </main>
     );
+
   if (!hasImportAccess)
     return (
       <Master>
@@ -450,30 +481,124 @@ export default function BulkAssetImport() {
   return (
     <Master>
       <section className="content bulk-import-page">
-          <style jsx global>{`
-.bulk-import-page { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
-.bulk-import-page .bulk-hero h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
-.bulk-import-page .bulk-hero p { font-size:14px; line-height:1.6; color:#64748b; }
-.bulk-import-page .panel { background:#fff; border:1px solid var(--ui-border); border-radius:14px; overflow:hidden; }
-.bulk-import-page .panel-head h2 { font-size:19px; font-weight:750; color:#111827; }
-.bulk-import-page .panel-head p { font-size:13px; color:#64748b; }
-.bulk-import-page .bulk-drop-zone { border:2px dashed #cbd5e1; border-radius:12px; background:#f8fafc; padding:28px 20px; color:#111827; }
-.bulk-import-page .bulk-drop-zone:hover, .bulk-import-page .bulk-drop-zone:focus-within { border-color:var(--ui-navy); background:#eff6ff; }
-.bulk-import-page .bulk-drop-zone strong { font-size:15px; font-weight:700; }
-.bulk-import-page .bulk-drop-zone span { font-size:13px; color:#64748b; }
-.bulk-import-page .bulk-import-summary article { border:1px solid var(--ui-border); border-radius:12px; padding:17px; background:#fff; }
-.bulk-import-page .bulk-import-summary span { font-size:12px; color:#64748b; }
-.bulk-import-page .bulk-import-summary strong { font-size:24px; font-weight:750; color:#111827; }
-.bulk-import-page .table-wrap { width:100%; overflow-x:auto; }
-.bulk-import-page .table-wrap table { min-width:850px; width:100%; table-layout:fixed; }
-.bulk-import-page .table-wrap th { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; padding:13px 14px; font-size:12px; font-weight:700; color:#475569; }
-.bulk-import-page .table-wrap td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:13px 14px; font-size:13px; }
-.bulk-import-page .table-wrap td:last-child { white-space:normal; overflow-wrap:anywhere; }
-.bulk-import-page .btn { min-height:40px; border-radius:9px; font-weight:650; }
-.bulk-import-page .btn.primary, .bulk-import-page .bulk-page.active { background:var(--ui-navy); color:#fff; }
-.bulk-import-page button:focus-visible, .bulk-import-page input:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
-@media(max-width:650px){ .bulk-import-page .bulk-import-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-`}</style>
+        <style jsx global>{`
+          .bulk-import-page {
+            --ui-navy: #112e6a;
+            --ui-border: #e5e7eb;
+            color: #111827;
+            font-size: 14px;
+          }
+          .bulk-import-page .bulk-hero h1 {
+            font-size: clamp(25px, 2.5vw, 34px);
+            font-weight: 750;
+            letter-spacing: -0.025em;
+            color: #111827;
+          }
+          .bulk-import-page .bulk-hero p {
+            font-size: 14px;
+            line-height: 1.6;
+            color: #64748b;
+          }
+          .bulk-import-page .panel {
+            background: #fff;
+            border: 1px solid var(--ui-border);
+            border-radius: 14px;
+            overflow: hidden;
+          }
+          .bulk-import-page .panel-head h2 {
+            font-size: 19px;
+            font-weight: 750;
+            color: #111827;
+          }
+          .bulk-import-page .panel-head p {
+            font-size: 13px;
+            color: #64748b;
+          }
+          .bulk-import-page .bulk-drop-zone {
+            border: 2px dashed #cbd5e1;
+            border-radius: 12px;
+            background: #f8fafc;
+            padding: 28px 20px;
+            color: #111827;
+          }
+          .bulk-import-page .bulk-drop-zone:hover,
+          .bulk-import-page .bulk-drop-zone:focus-within {
+            border-color: var(--ui-navy);
+            background: #eff6ff;
+          }
+          .bulk-import-page .bulk-drop-zone strong {
+            font-size: 15px;
+            font-weight: 700;
+          }
+          .bulk-import-page .bulk-drop-zone span {
+            font-size: 13px;
+            color: #64748b;
+          }
+          .bulk-import-page .bulk-import-summary article {
+            border: 1px solid var(--ui-border);
+            border-radius: 12px;
+            padding: 17px;
+            background: #fff;
+          }
+          .bulk-import-page .bulk-import-summary span {
+            font-size: 12px;
+            color: #64748b;
+          }
+          .bulk-import-page .bulk-import-summary strong {
+            font-size: 24px;
+            font-weight: 750;
+            color: #111827;
+          }
+          .bulk-import-page .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+          }
+          .bulk-import-page .table-wrap table {
+            min-width: 850px;
+            width: 100%;
+            table-layout: fixed;
+          }
+          .bulk-import-page .table-wrap th {
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            padding: 13px 14px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #475569;
+          }
+          .bulk-import-page .table-wrap td {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 13px 14px;
+            font-size: 13px;
+          }
+          .bulk-import-page .table-wrap td:last-child {
+            white-space: normal;
+            overflow-wrap: anywhere;
+          }
+          .bulk-import-page .btn {
+            min-height: 40px;
+            border-radius: 9px;
+            font-weight: 650;
+          }
+          .bulk-import-page .btn.primary,
+          .bulk-import-page .bulk-page.active {
+            background: var(--ui-navy);
+            color: #fff;
+          }
+          .bulk-import-page button:focus-visible,
+          .bulk-import-page input:focus-visible {
+            outline: 2px solid var(--ui-navy);
+            outline-offset: 2px;
+          }
+          @media (max-width: 650px) {
+            .bulk-import-page .bulk-import-summary {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+          }
+        `}</style>
         <header className="bulk-hero">
           <div>
             <div className="eyebrow">Inventory workspace</div>
@@ -586,6 +711,7 @@ export default function BulkAssetImport() {
                     <th>Asset Tag</th>
                     <th>Category</th>
                     <th>Status</th>
+                    <th>Software</th>
                     <th>Serial Number</th>
                     <th>Purchase Cost</th>
                     <th>Validation</th>
@@ -603,6 +729,7 @@ export default function BulkAssetImport() {
                       </td>
                       <td>{row.category || "—"}</td>
                       <td>{row.status || "—"}</td>
+                      <td>{row.isSoftwareInstallable ? "Yes" : "No"}</td>
                       <td>{row.serialNumber || "—"}</td>
                       <td>
                         {row.purchaseCost === null

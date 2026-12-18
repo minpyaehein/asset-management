@@ -301,14 +301,17 @@ export default function Assets() {
   }, [canView, requestHeaders, userId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccess();
   }, [loadAccess]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!accessLoading && canView) void loadAssets();
   }, [accessLoading, canView, loadAssets]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1);
   }, [search, categoryFilter, statusFilter]);
 
