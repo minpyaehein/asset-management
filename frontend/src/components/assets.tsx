@@ -781,6 +781,12 @@ export default function Assets() {
                   <strong>{viewingAsset.serialNumber || "Not provided"}</strong>
                 </div>
                 <div>
+                  <span>Software Installable</span>
+                  <strong>
+                    {viewingAsset.isSoftwareInstallable ? "Yes" : "No"}
+                  </strong>
+                </div>
+                <div>
                   <span>Status</span>
                   <strong
                     className={`asset-status ${statusClass(viewingAsset.status)}`}
