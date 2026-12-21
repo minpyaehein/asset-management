@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import {
+  type CSSProperties,
   type FormEvent,
   useCallback,
   useEffect,
@@ -77,8 +78,16 @@ type FormState = {
   notes: string;
 };
 
+type PageItem = number | "ellipsis";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
+
+const PAGINATION_ACTIVE_STYLE: CSSProperties = {
+  backgroundColor: "#112e6a",
+  borderColor: "#112e6a",
+  color: "#ffffff",
+};
 
 const emptyForm = (): FormState => ({
   assignedUserId: "",
@@ -93,6 +102,25 @@ const emptyForm = (): FormState => ({
 
 function normalizeCategory(category?: string | null) {
   return category?.trim() || "";
+}
+
+function buildPaginationItems(
+  currentPage: number,
+  totalPages: number,
+): PageItem[] {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  if (currentPage <= 3) {
+    return [1, 2, 3, "ellipsis", totalPages];
+  }
+
+  if (currentPage >= totalPages - 2) {
+    return [1, "ellipsis", totalPages - 2, totalPages - 1, totalPages];
+  }
+
+  return [1, "ellipsis", currentPage, "ellipsis", totalPages];
 }
 
 export default function Acknowledgement() {
@@ -323,6 +351,14 @@ export default function Acknowledgement() {
   const pageRows = visible.slice(pageStart, pageStart + PAGE_SIZE);
   const firstVisibleRecord = visible.length ? pageStart + 1 : 0;
   const lastVisibleRecord = Math.min(pageStart + PAGE_SIZE, visible.length);
+  const paginationItems = useMemo(
+    () => buildPaginationItems(safePage, totalPages),
+    [safePage, totalPages],
+  );
+
+  function goToPage(nextPage: number) {
+    setPage(Math.min(Math.max(nextPage, 1), totalPages));
+  }
 
   function handleCategoryChange(nextCategory: string) {
     setSelectedCategory(nextCategory);
@@ -979,39 +1015,81 @@ export default function Acknowledgement() {
                   Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
                   {visible.length} records
                 </p>
-                <div>
+                <div role="navigation" aria-label="Acknowledgements pagination">
                   <button
-                    className="btn"
+                    className="ack-page-number employee-page"
                     type="button"
+                    aria-label="Previous page"
                     disabled={safePage === 1}
-                    onClick={() => setPage(safePage - 1)}
+                    onClick={() => goToPage(safePage - 1)}
                   >
-                    Previous
-                  </button>
-                  {Array.from(
-                    { length: totalPages },
-                    (_, index) => index + 1,
-                  ).map((number) => (
-                    <button
-                      className={
-                        number === safePage
-                          ? "ack-page-number employee-page active"
-                          : "ack-page-number employee-page"
-                      }
-                      type="button"
-                      key={number}
-                      onClick={() => setPage(number)}
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
                     >
-                      {number}
-                    </button>
-                  ))}
+                      <polyline points="15 18 9 12 15 6" />
+                    </svg>
+                  </button>
+
+                  {paginationItems.map((item, index) =>
+                    item === "ellipsis" ? (
+                      <span
+                        key={`ellipsis-${index}`}
+                        className="ack-page-number employee-page"
+                        aria-hidden="true"
+                        style={{ pointerEvents: "none" }}
+                      >
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        className={
+                          item === safePage
+                            ? "ack-page-number employee-page active"
+                            : "ack-page-number employee-page"
+                        }
+                        aria-current={item === safePage ? "page" : undefined}
+                        style={
+                          item === safePage
+                            ? PAGINATION_ACTIVE_STYLE
+                            : undefined
+                        }
+                        onClick={() => goToPage(item)}
+                      >
+                        {item}
+                      </button>
+                    ),
+                  )}
+
                   <button
-                    className="btn"
+                    className="ack-page-number employee-page"
                     type="button"
+                    aria-label="Next page"
                     disabled={safePage === totalPages}
-                    onClick={() => setPage(safePage + 1)}
+                    onClick={() => goToPage(safePage + 1)}
                   >
-                    Next
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
                   </button>
                 </div>
               </footer>

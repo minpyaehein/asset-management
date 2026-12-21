@@ -157,37 +157,274 @@ export default function Notifications() {
 
   return (
     <Master>
-      <section className="content personal-notices">
+      <section className="content personal-notices employees-page">
         <style jsx global>{`
-.personal-notices { --ui-navy:#112e6a; --ui-border:#e5e7eb; color:#111827; font-size:14px; }
-.personal-notices .notice-head h1 { font-size:clamp(25px,2.5vw,34px); font-weight:750; letter-spacing:-.025em; color:#111827; }
-.personal-notices .notice-head p { font-size:14px; font-weight:400; line-height:1.6; color:#64748b; }
-.personal-notices .eyebrow { font-size:11px; font-weight:750; letter-spacing:.09em; }
-.personal-notices .btn { min-height:40px; border-radius:9px; font-size:13px; font-weight:600; }
-.personal-notices .btn.primary { background:var(--ui-navy); color:#fff; }
-.personal-notices .notice-controls { gap:14px; }
-.personal-notices .notice-tabs { display:flex; flex-wrap:wrap; gap:6px; }
-.personal-notices .notice-tabs button { min-height:40px; font-size:13px; font-weight:600; border-radius:8px; }
-.personal-notices .notice-tabs button.active { color:var(--ui-navy); font-weight:700; }
-.personal-notices .notice-tabs button span { font-size:11px; font-weight:700; }
-.personal-notices .notice-search { min-width:0; }
-.personal-notices .notice-search input { box-sizing:border-box; min-height:44px; border:1px solid #d1d5db; border-radius:9px; background:#fff; color:#111827; font-size:14px; font-weight:500; padding:0 12px; }
-.personal-notices .notice-list { min-width:0; }
-.personal-notices .notice { display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:start; gap:14px; padding:18px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
-.personal-notices .notice.unread { border-left:3px solid var(--ui-navy); background:#f8fbff; }
-.personal-notices .notice > div:nth-child(2) { min-width:0; }
-.personal-notices .notice-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; font-size:14px; font-weight:750; }
-.personal-notices .notice-title h3 { font-size:15px; font-weight:700; line-height:1.45; overflow-wrap:anywhere; }
-.personal-notices .notice p { font-size:13px; font-weight:400; line-height:1.6; overflow-wrap:anywhere; }
-.personal-notices .notice small { font-size:12px; font-weight:400; color:#64748b; }
-.personal-notices .notice-action-cell { display:flex; align-items:center; justify-content:flex-end; min-width:90px; }
-.personal-notices .notice-action-cell button { min-height:34px; padding:7px 12px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; }
-.personal-notices .read-label { font-size:12px; font-weight:700; }
-.personal-notices .notice-empty { padding:36px 20px; border:1px solid var(--ui-border); border-radius:14px; background:#fff; }
-.personal-notices .notice-empty strong { font-size:15px; font-weight:700; }
-.personal-notices button:focus-visible,.personal-notices input:focus-visible { outline:2px solid var(--ui-navy); outline-offset:2px; }
-@media(max-width:650px) { .personal-notices .notice { grid-template-columns:42px minmax(0,1fr); } .personal-notices .notice-action-cell { grid-column:2; justify-content:flex-start; } .personal-notices .notice-controls { flex-direction:column; align-items:stretch; } .personal-notices .notice-search { width:100%; } }
-`}</style>
+          .personal-notices {
+            --ui-navy: #112e6a;
+            --ui-border: #e5e7eb;
+            color: #111827;
+            font-size: 14px;
+          }
+          .personal-notices .notice-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 18px;
+          }
+          .personal-notices .notice-head h1 {
+            font-size: clamp(25px, 2.5vw, 34px);
+            font-weight: 750;
+            letter-spacing: -0.025em;
+            color: #111827;
+            margin: 2px 0 4px;
+          }
+          .personal-notices .notice-head p {
+            font-size: 14px;
+            font-weight: 400;
+            line-height: 1.6;
+            color: #64748b;
+            margin: 0;
+          }
+          .personal-notices .eyebrow {
+            font-size: 11px;
+            font-weight: 750;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--ui-navy);
+          }
+          .personal-notices .btn {
+            min-height: 40px;
+            border-radius: 9px;
+            font-size: 13px;
+            font-weight: 600;
+          }
+          .personal-notices .btn.primary {
+            background: var(--ui-navy);
+            border-color: var(--ui-navy);
+            color: #fff;
+          }
+          .personal-notices .notice-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            margin-bottom: 16px;
+          }
+          .personal-notices .notice-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+          }
+          .personal-notices .notice-tabs button {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 40px;
+            padding: 0 14px;
+            border: 1px solid var(--ui-border);
+            border-radius: 8px;
+            background: #fff;
+            color: #374151;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+          }
+          .personal-notices .notice-tabs button.active {
+            background: var(--ui-navy);
+            border-color: var(--ui-navy);
+            color: #fff;
+            font-weight: 700;
+          }
+          .personal-notices .notice-tabs button span {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(17, 46, 106, 0.08);
+            color: inherit;
+          }
+          .personal-notices .notice-tabs button.active span {
+            background: rgba(255, 255, 255, 0.18);
+            color: #fff;
+          }
+          .personal-notices .notice-search {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+          }
+          .personal-notices .notice-search input {
+            box-sizing: border-box;
+            min-height: 44px;
+            min-width: 240px;
+            border: 1px solid #d1d5db;
+            border-radius: 9px;
+            background: #fff;
+            color: #111827;
+            font-size: 14px;
+            font-weight: 500;
+            padding: 0 12px;
+          }
+          .personal-notices .notice-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-width: 0;
+          }
+          .personal-notices .notice {
+            display: grid;
+            grid-template-columns: 44px minmax(0, 1fr) auto;
+            align-items: start;
+            gap: 14px;
+            padding: 18px;
+            border: 1px solid var(--ui-border);
+            border-radius: 14px;
+            background: #fff;
+          }
+          .personal-notices .notice.unread {
+            border-left: 3px solid var(--ui-navy);
+            background: #f8fbff;
+          }
+          .personal-notices .notice > div:nth-child(2) {
+            min-width: 0;
+          }
+          .personal-notices .notice-icon {
+            display: grid;
+            place-items: center;
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: rgba(17, 46, 106, 0.08);
+            color: var(--ui-navy);
+            font-size: 14px;
+            font-weight: 750;
+          }
+          .personal-notices .notice-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+          }
+          .personal-notices .notice-title h3 {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 700;
+            line-height: 1.45;
+            overflow-wrap: anywhere;
+          }
+          .personal-notices .notice-title span {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: var(--ui-navy);
+            flex-shrink: 0;
+          }
+          .personal-notices .notice p {
+            margin: 4px 0 6px;
+            font-size: 13px;
+            font-weight: 400;
+            line-height: 1.6;
+            color: #374151;
+            overflow-wrap: anywhere;
+          }
+          .personal-notices .notice small {
+            font-size: 12px;
+            font-weight: 400;
+            color: #64748b;
+          }
+          .personal-notices .notice-action-cell {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            min-width: 90px;
+          }
+          .personal-notices .notice-action-cell button {
+            min-height: 34px;
+            padding: 7px 12px;
+            border: 1px solid var(--ui-border);
+            border-radius: 8px;
+            background: #fff;
+            color: var(--ui-navy);
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+          }
+          .personal-notices .read-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #64748b;
+          }
+          .personal-notices .notice-empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            text-align: center;
+            padding: 36px 20px;
+            border: 1px solid var(--ui-border);
+            border-radius: 14px;
+            background: #fff;
+          }
+          .personal-notices .notice-empty strong {
+            font-size: 15px;
+            font-weight: 700;
+          }
+          .personal-notices .notice-empty p {
+            margin: 0;
+            color: #64748b;
+            font-size: 13px;
+          }
+          .personal-notices .notice-error,
+          .personal-notices .notice-feedback {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            margin-bottom: 14px;
+            font-size: 13px;
+            font-weight: 500;
+          }
+          .personal-notices .notice-error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+          }
+          .personal-notices .notice-feedback {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: var(--ui-navy);
+          }
+          .personal-notices button:focus-visible,
+          .personal-notices input:focus-visible {
+            outline: 2px solid var(--ui-navy);
+            outline-offset: 2px;
+          }
+          @media (max-width: 650px) {
+            .personal-notices .notice {
+              grid-template-columns: 42px minmax(0, 1fr);
+            }
+            .personal-notices .notice-action-cell {
+              grid-column: 2;
+              justify-content: flex-start;
+            }
+            .personal-notices .notice-controls {
+              flex-direction: column;
+              align-items: stretch;
+            }
+            .personal-notices .notice-search {
+              width: 100%;
+            }
+            .personal-notices .notice-search input {
+              flex: 1;
+              min-width: 0;
+            }
+          }
+        `}</style>
         <header className="notice-head">
           <div>
             <div className="eyebrow">Personal Alerts</div>

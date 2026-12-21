@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import {
+  type CSSProperties,
   type FormEvent,
   useCallback,
   useEffect,
@@ -73,6 +74,8 @@ type AssignedRole = {
   permissions: AssetPermission[];
 };
 
+type PageItem = number | "ellipsis";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 
@@ -100,6 +103,12 @@ const FIELD_SELECT_STYLE = {
   ...FIELD_CONTROL_STYLE,
   height: "44px",
   padding: "0 12px",
+};
+
+const PAGINATION_ACTIVE_STYLE: CSSProperties = {
+  backgroundColor: "#112e6a",
+  borderColor: "#112e6a",
+  color: "#ffffff",
 };
 
 const categories = [
@@ -169,6 +178,25 @@ function money(value: string | null) {
 
 function statusClass(status: AssetStatus) {
   return status.toLowerCase().replaceAll(" ", "-");
+}
+
+function buildPaginationItems(
+  currentPage: number,
+  totalPages: number,
+): PageItem[] {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  if (currentPage <= 3) {
+    return [1, 2, 3, "ellipsis", totalPages];
+  }
+
+  if (currentPage >= totalPages - 2) {
+    return [1, "ellipsis", totalPages - 2, totalPages - 1, totalPages];
+  }
+
+  return [1, "ellipsis", currentPage, "ellipsis", totalPages];
 }
 
 export default function Assets() {
@@ -625,6 +653,10 @@ export default function Assets() {
   const lastVisibleRecord = Math.min(
     pageStart + PAGE_SIZE,
     filteredAssets.length,
+  );
+  const paginationItems = useMemo(
+    () => buildPaginationItems(safePage, totalPages),
+    [safePage, totalPages],
   );
 
   function goToPage(page: number) {
@@ -1334,37 +1366,79 @@ export default function Assets() {
                   Showing {firstVisibleRecord} to {lastVisibleRecord} of{" "}
                   {filteredAssets.length} assets
                 </p>
-                <div>
+                <div role="navigation" aria-label="Assets pagination">
                   <button
-                    className="btn"
+                    className="asset-page"
                     type="button"
+                    aria-label="Previous page"
                     disabled={safePage === 1}
                     onClick={() => goToPage(safePage - 1)}
                   >
-                    Previous
-                  </button>
-                  {Array.from(
-                    { length: totalPages },
-                    (_, index) => index + 1,
-                  ).map((page) => (
-                    <button
-                      className={
-                        page === safePage ? "asset-page active" : "asset-page"
-                      }
-                      type="button"
-                      key={page}
-                      onClick={() => goToPage(page)}
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
                     >
-                      {page}
-                    </button>
-                  ))}
+                      <polyline points="15 18 9 12 15 6" />
+                    </svg>
+                  </button>
+
+                  {paginationItems.map((item, index) =>
+                    item === "ellipsis" ? (
+                      <span
+                        key={`ellipsis-${index}`}
+                        className="asset-page"
+                        aria-hidden="true"
+                        style={{ pointerEvents: "none" }}
+                      >
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        className={
+                          item === safePage ? "asset-page active" : "asset-page"
+                        }
+                        aria-current={item === safePage ? "page" : undefined}
+                        style={
+                          item === safePage
+                            ? PAGINATION_ACTIVE_STYLE
+                            : undefined
+                        }
+                        onClick={() => goToPage(item)}
+                      >
+                        {item}
+                      </button>
+                    ),
+                  )}
+
                   <button
-                    className="btn"
+                    className="asset-page"
                     type="button"
+                    aria-label="Next page"
                     disabled={safePage === totalPages}
                     onClick={() => goToPage(safePage + 1)}
                   >
-                    Next
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
                   </button>
                 </div>
               </footer>

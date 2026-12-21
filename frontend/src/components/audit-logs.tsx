@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import Master from "./master";
 
 function toLocalIsoDate(date: Date): string {
@@ -52,10 +52,36 @@ type AssignedRole = {
   isActive: boolean;
   permissions: Permission[];
 };
+type PageItem = number | "ellipsis";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const PAGE_SIZE = 10;
 const REFRESH_SECONDS = 5;
+
+const PAGINATION_ACTIVE_STYLE: CSSProperties = {
+  backgroundColor: "#112e6a",
+  borderColor: "#112e6a",
+  color: "#ffffff",
+};
+
+function buildPaginationItems(
+  currentPage: number,
+  totalPages: number,
+): PageItem[] {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  if (currentPage <= 3) {
+    return [1, 2, 3, "ellipsis", totalPages];
+  }
+
+  if (currentPage >= totalPages - 2) {
+    return [1, "ellipsis", totalPages - 2, totalPages - 1, totalPages];
+  }
+
+  return [1, "ellipsis", currentPage, "ellipsis", totalPages];
+}
 
 function resolveFullName(
   row: Pick<AuditLog, "fullName" | "userFullName" | "userName" | "userId">,
@@ -453,6 +479,14 @@ export default function AuditLogs() {
   const safePage = Math.min(currentPage, totalPages);
   const start = (safePage - 1) * PAGE_SIZE;
   const pageRows = filteredRows.slice(start, start + PAGE_SIZE);
+  const paginationItems = useMemo(
+    () => buildPaginationItems(safePage, totalPages),
+    [safePage, totalPages],
+  );
+
+  function goToPage(page: number) {
+    setCurrentPage(Math.min(Math.max(page, 1), totalPages));
+  }
 
   const todayCount = rows.filter(
     (row) =>
@@ -543,7 +577,8 @@ export default function AuditLogs() {
 .audit-page .audit-action,.audit-page .audit-module { font-size:11px; font-weight:700; }
 .audit-page .audit-toolbar select { font-weight:500 !important; }
 .audit-page .audit-pagination button { font-size:12px; font-weight:600; }
-.audit-page .audit-pagination button.active { background:#112e6a; color:white; }
+.audit-page .audit-pagination button.active,
+.audit-page .audit-pagination button:focus-visible { background:#112e6a; border-color:#112e6a; color:white; }
 .audit-page .audit-modal h2 { font-size:22px; font-weight:700; }
 .audit-page .audit-detail-grid span,.audit-page .audit-description > span { font-size:12px; font-weight:600; }
 .audit-page .audit-detail-grid strong { font-size:14px; font-weight:500; }
@@ -928,32 +963,72 @@ export default function AuditLogs() {
                 {Math.min(start + PAGE_SIZE, filteredRows.length)} of{" "}
                 {filteredRows.length}
               </p>
-              <div>
+              <div role="navigation" aria-label="Audit logs pagination">
                 <button
                   type="button"
+                  aria-label="Previous page"
                   disabled={safePage === 1}
-                  onClick={() => setCurrentPage(safePage - 1)}
+                  onClick={() => goToPage(safePage - 1)}
                 >
-                  Previous
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="15 18 9 12 15 6" />
+                  </svg>
                 </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(
-                  (page) => (
-                    <button
-                      type="button"
-                      className={page === safePage ? "active" : ""}
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
+
+                {paginationItems.map((item, index) =>
+                  item === "ellipsis" ? (
+                    <span
+                      key={`ellipsis-${index}`}
+                      aria-hidden="true"
+                      style={{ pointerEvents: "none" }}
                     >
-                      {page}
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      className={item === safePage ? "active" : ""}
+                      aria-current={item === safePage ? "page" : undefined}
+                      style={
+                        item === safePage ? PAGINATION_ACTIVE_STYLE : undefined
+                      }
+                      onClick={() => goToPage(item)}
+                    >
+                      {item}
                     </button>
                   ),
                 )}
+
                 <button
                   type="button"
+                  aria-label="Next page"
                   disabled={safePage === totalPages}
-                  onClick={() => setCurrentPage(safePage + 1)}
+                  onClick={() => goToPage(safePage + 1)}
                 >
-                  Next
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
                 </button>
               </div>
             </footer>
