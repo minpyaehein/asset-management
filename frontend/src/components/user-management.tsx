@@ -58,6 +58,26 @@ const PAGINATION_ACTIVE_STYLE: CSSProperties = {
   color: "#ffffff",
 };
 
+const CLOSE_BTN_STYLE: CSSProperties = {
+  width: "auto",
+  height: "auto",
+  minWidth: 0,
+  padding: "4px 8px",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+  border: "none",
+  borderRadius: "6px",
+  background: "transparent",
+  boxShadow: "none",
+  color: "#111827",
+  fontSize: "20px",
+  fontWeight: 600,
+  lineHeight: 1,
+  cursor: "pointer",
+};
+
 const emptyForm = (): UserForm => ({
   username: "",
   fullName: "",
@@ -303,7 +323,7 @@ export default function UserManagement() {
     setSuccess("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  function close() {
+  function closeForm() {
     setForm(emptyForm());
     setEditingId(null);
     setFormOpen(false);
@@ -344,7 +364,7 @@ export default function UserManagement() {
       setSuccess(
         creating ? "User created successfully." : "User updated successfully.",
       );
-      close();
+      closeForm();
       await load();
     } catch (value) {
       setError(value instanceof Error ? value.message : "Unable to save user.");
@@ -503,6 +523,45 @@ export default function UserManagement() {
   return (
     <Master>
       <section className="content user-page-wrap employees-page">
+        <style jsx global>{`
+          .user-page-wrap .panel-head.employee-heading,
+          .user-page-wrap .user-modal header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+          }
+          .user-page-wrap .employee-close,
+          .user-page-wrap .user-modal-close {
+            width: auto !important;
+            height: auto !important;
+            min-width: 0 !important;
+            padding: 4px 8px !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            border: none !important;
+            border-radius: 6px;
+            background: transparent !important;
+            box-shadow: none !important;
+            color: #111827;
+            font-size: 20px;
+            font-weight: 600;
+            line-height: 1;
+            cursor: pointer;
+          }
+          .user-page-wrap .employee-close:hover,
+          .user-page-wrap .user-modal-close:hover {
+            background: rgba(15, 23, 42, 0.06) !important;
+            color: #0f172a;
+          }
+          .user-page-wrap .employee-close:focus-visible,
+          .user-page-wrap .user-modal-close:focus-visible {
+            outline: 2px solid #112e6a;
+            outline-offset: 2px;
+          }
+        `}</style>
         <header className="user-hero employee-hero">
           <div>
             <div className="eyebrow">Administration</div>
@@ -516,11 +575,7 @@ export default function UserManagement() {
               </button>
             )}
             {canAdd && !formOpen && (
-              <button
-                className="btn primary"
-                type="button"
-                onClick={openCreate}
-              >
+              <button className="btn primary" type="button" onClick={openCreate}>
                 Create New User
               </button>
             )}
@@ -557,7 +612,13 @@ export default function UserManagement() {
                   <h2>{viewingUser.fullName}</h2>
                   <p>@{viewingUser.username}</p>
                 </div>
-                <button type="button" onClick={() => setViewingUser(null)}>
+                <button
+                  className="user-modal-close"
+                  type="button"
+                  aria-label="Close user details"
+                  style={CLOSE_BTN_STYLE}
+                  onClick={() => setViewingUser(null)}
+                >
                   ×
                 </button>
               </header>
@@ -618,9 +679,11 @@ export default function UserManagement() {
               <button
                 className="employee-close"
                 type="button"
-                onClick={close}
+                aria-label="Close user form"
+                style={CLOSE_BTN_STYLE}
+                onClick={closeForm}
               >
-                ×
+                x
               </button>
             </header>
             <div className="panel-body">
@@ -763,7 +826,7 @@ export default function UserManagement() {
                       )}
                   </div>
                   <div>
-                    <button className="btn" type="button" onClick={close}>
+                    <button className="btn" type="button" onClick={closeForm}>
                       Cancel
                     </button>
                     <button
