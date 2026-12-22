@@ -114,6 +114,22 @@ export class AuthService {
       accessRole,
     };
   }
+  async recordActivity(userId: number, sessionId: string) {
+    await this.sessions.recordActivity(userId, sessionId);
+    return { success: true };
+  }
+
+  async renewToken(userId: number, sessionId: string) {
+    await this.sessions.renewSession(userId, sessionId);
+    const user = await this.userRepository.findOneBy({ id: userId });
+    if (!user || user.status !== UserStatus.ACTIVE) throw new UnauthorizedException('Account unavailable.');
+    const accessToken = await this.jwtService.signAsync(
+      { sub: user.id, username: user.username, sid: sessionId },
+      { expiresIn: '30m' },
+    );
+    return { accessToken, tokenType: 'Bearer', expiresIn: '30m' };
+  }
+
   async logout(userId: number, sessionId: string) {
     await this.sessions.revoke(userId, sessionId);
     return { success: true };

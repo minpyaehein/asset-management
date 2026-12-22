@@ -45,8 +45,12 @@ export default function LoginPage() {
   }, [retryAt]);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("reason") === "session-replaced") {
+    if (new URLSearchParams(window.location.search).get("reason") === "inactive") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
+      setError("Your session ended after 5 minutes of inactivity. Please sign in again.");
+      return;
+    }
+    if (new URLSearchParams(window.location.search).get("reason") === "session-replaced") {
       setError("Your session ended because this account signed in on another device.");
       return;
     }

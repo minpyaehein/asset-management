@@ -355,8 +355,11 @@ export default function Master({ children }: MasterProps) {
           headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
         });
         if (response.status === 401) {
+          const lastActivity = Number(sessionStorage.getItem("assetManagementLastUserActivity"));
+          const inactive = Number.isFinite(lastActivity) && lastActivity > 0 &&
+            Date.now() - lastActivity >= 5 * 60_000;
           sessionStorage.clear();
-          router.replace("/login?reason=session-replaced");
+          router.replace(inactive ? "/login?reason=inactive" : "/login?reason=session-replaced");
         }
       } catch { /* network interruptions are not a logout */ }
     };
@@ -364,6 +367,68 @@ export default function Master({ children }: MasterProps) {
     window.addEventListener("focus", check);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", check); };
   }, [isCheckingSession, accessError, router]);
+  useEffect(() => {
+    if (isCheckingSession || accessError) return;
+    const idleMs = 5 * 60_000;
+    const lastKey = 'assetManagementLastUserActivity';
+    let lastActivity = Number(sessionStorage.getItem(lastKey)) || Date.now();
+    let lastSent = 0;
+    let lastRenewed = Date.now();
+    let stopped = false;
+    sessionStorage.setItem(lastKey, String(lastActivity));
+    const logoutInactive = () => {
+      if (stopped) return;
+      stopped = true;
+      const token = sessionStorage.getItem('assetManagementAccessToken');
+      if (token) void fetch(`${API_URL}/auth/logout`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+      sessionStorage.clear();
+      router.replace('/login?reason=inactive');
+    };
+    const send = async (path: 'activity' | 'renew') => {
+      const token = sessionStorage.getItem('assetManagementAccessToken');
+      if (!token || stopped) return;
+      try {
+        const response = await fetch(`${API_URL}/auth/${path}`, {
+          method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
+        });
+        if (response.status === 401) { logoutInactive(); return; }
+        if (!response.ok) return;
+        if (path === 'renew') {
+          const result = await response.json();
+          if (typeof result?.accessToken === 'string') {
+            sessionStorage.setItem('assetManagementAccessToken', result.accessToken);
+            lastRenewed = Date.now();
+          }
+        }
+      } catch { /* network errors do not imply logout */ }
+    };
+    const onActivity = () => {
+      if (stopped) return;
+      const now = Date.now();
+      if (now - lastActivity >= idleMs) { logoutInactive(); return; }
+      lastActivity = now;
+      sessionStorage.setItem(lastKey, String(now));
+      if (now - lastSent >= 20_000) {
+        lastSent = now;
+        void send('activity');
+      }
+    };
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
+    for (const event of events) window.addEventListener(event, onActivity, { passive: true });
+    const timer = window.setInterval(() => {
+      if (Date.now() - lastActivity >= idleMs) { logoutInactive(); return; }
+      if (Date.now() - lastRenewed >= 10 * 60_000 &&
+          Date.now() - lastActivity < 60_000) void send('renew');
+    }, 5000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      for (const event of events) window.removeEventListener(event, onActivity);
+    };
+  }, [isCheckingSession, accessError, router]);
+
   useEffect(() => {
     const userId = getSessionUserId();
     if (!userId || isCheckingSession || accessError) return;

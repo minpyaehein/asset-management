@@ -23,6 +23,18 @@ export class AuthController {
   logout(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.logout(user.id, user.sessionId);
   }
+  @UseGuards(JwtAuthGuard)
+  @Post('activity')
+  activity(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.recordActivity(user.id, user.sessionId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('renew')
+  renew(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.renewToken(user.id, user.sessionId);
+  }
+
   @Post('mfa/setup')
   setup(@Body() body: { challengeId: string }) {
     if (!body?.challengeId) throw new BadRequestException('Challenge ID required.');
